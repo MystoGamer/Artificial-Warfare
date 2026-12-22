@@ -39,7 +39,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 .training-actions button{font-size:.78rem}
 .training-status{font-size:.76rem;color:#c5d1e0;margin-top:6px}
 .training-metrics{font-size:.75rem;color:#b8c5d6;margin-top:5px}
-@media(max-width:850px){
+.war-panel{margin:0 0 8px;padding:9px;border:1px solid #52627a;border-radius:10px;background:#182638}.war-panel h2{font-size:.9rem;margin:0 0 6px}.war-actions{display:flex;gap:6px;flex-wrap:wrap}.war-map{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}.territory{padding:6px 3px;text-align:center;border:1px solid #43536a;border-radius:7px;background:#101925;font-size:.68rem;min-width:0}.territory strong{display:block;font-size:.7rem}.territory.blue-owned{background:#16375b;border-color:#397fc2}.territory.red-owned{background:#542727;border-color:#bd5555}.territory.neutral{background:#293343}.territory.front{outline:2px solid #ffd166}.war-status{font-size:.76rem;color:#c5d1e0;margin-top:6px}.war-log{font-size:.72rem;color:#b8c5d6;margin-top:5px;max-height:54px;overflow:auto}@media(max-width:850px){
  body{padding:8px}.dashboard{grid-template-columns:1fr}.battle-panel{position:static;grid-row:1}
  .control-panel{grid-row:2}.order-grid{grid-template-columns:1fr 1fr}
 }
@@ -98,6 +98,14 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   <div id="trainingStatus" class="training-status">Learning models ready · no practice rounds completed yet.</div>
   <div id="trainingMetrics" class="training-metrics">Blue: 0 practice rounds · Red: 0 practice rounds</div>
 </section>
+<section class="war-panel">
+  <h2>V7.0 — Continuous War</h2>
+  <p class="note">A persistent campaign with capturable territories, reinforcement routes, and headquarters recovery. V6.0 training models remain in use.</p>
+  <div class="war-actions"><button id="startWar">Start / restart war</button><button id="pauseWar">Pause war</button></div>
+  <div id="warMap" class="war-map"></div>
+  <div id="warStatus" class="war-status">No active war. Start a new campaign to begin.</div>
+  <div id="warLog" class="war-log">Blue and Red are preparing their headquarters.</div>
+</section>
 <section class="leader-grid">
   <article class="leader-card blue-card">
     <h2>Blue leader</h2>
@@ -143,7 +151,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </div>
 </section>
 </div>
-<p class="note footer-note">V6.0 introduces trainable leader decision models. Leaders practise in separate accelerated scenarios and also learn from outcomes during live battles. Existing soldier personalities, fatigue, reports, medic support, and team behaviours remain active.</p>
+<p class="note footer-note">V7.0 adds a Continuous War campaign with persistent surviving soldiers, territory occupation, territory-scaled reinforcement waves, two-territory-back reinforcement origins when available, and headquarters retreat/recovery. V6.0 leader training remains available and its learned models are reused.</p>
 </main>
 <script>
 (() => {
@@ -151,6 +159,9 @@ const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),status=document.getElementById('status');
 let soldiers=[],running=true,last=0,clock=0,nextId=1;
+const territoryNames=['Blue HQ','Blue Fields','West Crossing','Central Reach','East Crossing','Red Fields','Red HQ'];
+let war={active:false,over:false,territories:[],battleTerritory:3,battleTimer:0,reinforcementTimer:18,mapTimer:0,battles:0,log:'No active war.'};
+const warMap=document.getElementById('warMap'),warStatus=document.getElementById('warStatus'),warLog=document.getElementById('warLog');
 const teamIntel={blue:null,red:null};
 const trainingStatus=document.getElementById('trainingStatus');
 const trainingMetrics=document.getElementById('trainingMetrics');
@@ -187,7 +198,7 @@ const leaderProfiles={
  Balanced:{bias:'balanced',description:'Balances pressure, safety, and recovery.'},
  Cautious:{bias:'cautious',description:'Avoids unnecessary risk and values team readiness.'}
 };
-const strategyNames={advance:'Advance',defend:'Defend',regroup:'Regroup',recover:'Recover',protect:'Protect Leader',concentrate:'Concentrate',spread:'Spread Out',aggressive:'Aggressive',cautious:'Cautious',medics:'Medics'};
+const strategyNames={advance:'Advance',defend:'Defend',regroup:'Regroup',recover:'Recover',retreat:'Retreat to HQ',protect:'Protect Leader',concentrate:'Concentrate',spread:'Spread Out',aggressive:'Aggressive',cautious:'Cautious',medics:'Medics'};
 const rand=(a,b)=>a+Math.random()*(b-a);
 function makeSoldier(team,x,y){
  const traits=['bold','steady','cautious','loyal','independent'];
@@ -202,7 +213,7 @@ function makeSoldier(team,x,y){
  return {id:nextId++,team,x,y,vx:0,vy:0,energy:rand(70,100),target:null,
   think:rand(0,.2),cooldown:rand(0,1),bravery:profile.bravery,awareness:profile.awareness,
   speed:profile.speed,memory:null,memoryTime:0,helpX:null,helpY:null,helpTime:0,rescuing:false,helpingAllyId:null,
-  personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium'};
+  personality,fatigue:rand(0,12),retreating:false,leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium'};
 }
 function personalityCohesion(s){
  if(s.personality==='loyal')return 1.35;
@@ -393,6 +404,11 @@ function updateLeaders(dt){
   for(const s of living)s.leader=false;
   if(leader)leader.leader=true;
   if(!leader){state.strategy='defeated';state.strategies=[];continue;}
+  if(war.active&&!war.over){
+   const teamEnergy=living.reduce((sum,s)=>sum+s.energy,0)/living.length;
+   if((leader.energy<18||teamEnergy<22)&&state.strategy!=='retreat')setStrategies(state,['retreat','recover','protect'],'Ordered retreat to headquarters','The leader judged the team too depleted to continue safely.');
+   else if(state.strategy==='retreat'&&teamEnergy>58)setStrategies(state,['advance','concentrate'],'Returned from headquarters','The team recovered enough energy to rejoin the campaign.');
+  }
 
   state.regroupCooldown=Math.max(0,(state.regroupCooldown||0)-dt);
   state.timer-=dt;
@@ -503,6 +519,81 @@ function updateLeaders(dt){
   setStrategies(state,next,decision,reason);
  }
 }
+function startWar(){
+ war={active:true,over:false,territories:['blue','blue','neutral','neutral','neutral','red','red'],battleTerritory:3,battleTimer:0,reinforcementTimer:18,mapTimer:0,battles:0,log:'The Continuous War has begun. Blue and Red are advancing toward Central Reach.'};
+ reset();running=true;document.getElementById('toggle').textContent='Pause';renderWarMap();
+}
+function ownedCount(team){return war.territories.filter(owner=>owner===team).length;}
+function findReinforcementTerritory(team){
+ const step=team==='blue'?-1:1;
+ for(let offset=2;offset<8;offset++){
+  const index=war.battleTerritory+step*offset;
+  if(index>=0&&index<war.territories.length&&war.territories[index]===team)return index;
+ }
+ return team==='blue'?0:war.territories.length-1;
+}
+function addReinforcements(team,amount){
+ const spawnTerritory=findReinforcementTerritory(team);
+ for(let i=0;i<amount;i++){
+  const x=team==='blue'?rand(70,145):rand(W-145,W-70);
+  soldiers.push(makeSoldier(team,x,rand(55,H-55)));
+ }
+ return spawnTerritory;
+}
+function renderWarMap(){
+ if(!warMap)return;
+ warMap.innerHTML=territoryNames.map((name,index)=>{
+  const owner=war.territories[index]||'neutral';
+  const front=war.active&&!war.over&&index===war.battleTerritory?' front':'';
+  const label=owner==='blue'?'BLUE':owner==='red'?'RED':'NEUTRAL';
+  return `<div class="territory ${owner}-owned${owner==='neutral'?' neutral':''}${front}"><strong>${name}</strong>${label}${front?' · FRONT':''}</div>`;
+ }).join('');
+ const blue=ownedCount('blue'),red=ownedCount('red');
+ warStatus.textContent=war.over?`WAR OVER — ${war.winner.toUpperCase()} wins after ${war.battles} battles.`:war.active?`Battle ${war.battles+1} · Front: ${territoryNames[war.battleTerritory]} · Blue territories: ${blue} · Red territories: ${red}`:'No active war. Start a new campaign to begin.';
+ warLog.textContent=war.log;
+}
+function updateWar(dt){
+ if(!war.active||war.over)return;
+ war.mapTimer-=dt;
+ if(war.battleTimer>0){
+  war.battleTimer-=dt;
+  if(war.battleTimer<=0){
+   const blue=soldiers.filter(s=>s.active!==false&&s.team==='blue');
+   const red=soldiers.filter(s=>s.active!==false&&s.team==='red');
+   for(const s of blue){s.x=rand(75,210);s.y=rand(65,H-65);s.vx=0;s.vy=0;}
+   for(const s of red){s.x=rand(W-210,W-75);s.y=rand(65,H-65);s.vx=0;s.vy=0;}
+   for(const team of ['blue','red']){
+    const count=soldiers.filter(s=>s.active!==false&&s.team===team).length;
+    if(count<4&&ownedCount(team)>0){const amount=Math.max(4-count,2);const loc=addReinforcements(team,amount);war.log+=` ${team.toUpperCase()} rebuilt ${amount} soldiers from ${territoryNames[loc]}.`;}
+   }
+   war.log+=' A new battle is beginning.';war.mapTimer=0;
+  }
+ }else{
+  const blue=soldiers.filter(s=>s.active!==false&&s.team==='blue').length;
+  const red=soldiers.filter(s=>s.active!==false&&s.team==='red').length;
+  if(blue===0||red===0){
+   const winner=blue>0?'blue':'red',loser=winner==='blue'?'red':'blue';
+   war.territories[war.battleTerritory]=winner;war.battles++;
+   war.log=`${winner.toUpperCase()} occupied ${territoryNames[war.battleTerritory]}. It is now ${winner.toUpperCase()} territory.`;
+   if(ownedCount(loser)===0){war.over=true;war.winner=winner;war.log+=` ${winner.toUpperCase()} captured every opposing territory and won the war!`;}
+   else{
+    war.battleTerritory+=winner==='blue'?1:-1;
+    if(war.battleTerritory<0||war.battleTerritory>=war.territories.length){war.over=true;war.winner=winner;war.log+=` ${winner.toUpperCase()} reached the far end of the map and won the war!`;}
+    else war.battleTimer=4;
+   }
+   if(war.over){war.active=false;running=false;document.getElementById('toggle').textContent='Resume';}
+  }
+  war.reinforcementTimer-=dt;
+  if(war.reinforcementTimer<=0){
+   war.reinforcementTimer=22;
+   for(const team of ['blue','red']){
+    const territories=ownedCount(team),population=soldiers.filter(s=>s.active!==false&&s.team===team).length;
+    if(territories>0){const amount=Math.max(1,Math.floor((territories*1.5)/(1+population/42)));const loc=addReinforcements(team,amount);war.log+=` ${team.toUpperCase()} received ${amount} reinforcement(s) from ${territoryNames[loc]}.`;}
+   }
+  }
+ }
+ if(war.mapTimer<=0){war.mapTimer=.65;renderWarMap();}
+}
 function update(dt){
  clock+=dt;
  sendStatusReports(dt);
@@ -555,6 +646,11 @@ function update(dt){
   const teamState=leaders[s.team];
   const activeSet=teamState.strategies||[teamState.strategy];
   const regrouping=activeSet.includes('regroup');
+  const hqX=s.team==='blue'?34:W-34;
+  if(war.active&&!war.over&&!s.retreating&&(s.energy<12||s.fatigue>92))s.retreating=true;
+  if(s.retreating&&s.energy>68&&s.fatigue<34)s.retreating=false;
+  const teamRetreat=activeSet.includes('retreat');
+  const retreating=war.active&&!war.over&&(teamRetreat||s.retreating);
   s.isMedic=activeSet.includes('medics') && s.id%7<2;
   let medicAlly=null;
   if(s.isMedic){
@@ -613,13 +709,17 @@ function update(dt){
    s.think=rand(.16,.28);
   }
   let ax=0,ay=0;
-  const target=(regrouping||s.isMedic)?null:(s.target&&s.target.active!==false?s.target:null);
+  const target=(regrouping||retreating||s.isMedic)?null:(s.target&&s.target.active!==false?s.target:null);
   const allies=alliesNear(s,100);
   const activeStrategies=leaders[s.team].strategies||[];
   const retreatLine=activeStrategies.includes('cautious')?personalityRetreatThreshold(s)+8:
    activeStrategies.includes('aggressive')?Math.max(12,personalityRetreatThreshold(s)-5):personalityRetreatThreshold(s);
   const low=s.energy<retreatLine&&s.bravery<.88;
-  if(regrouping){
+  if(retreating){
+   s.target=null;s.helpingAllyId=null;s.helpTime=0;s.rescuing=false;
+   const dx=hqX-s.x,dy=H/2-s.y,d=Math.hypot(dx,dy)||1;
+   if(Math.abs(s.x-hqX)>38||Math.abs(s.y-H/2)>48){ax=dx/d*1.35;ay=dy/d*1.35;}
+  }else if(regrouping){
    // Regroup remains the goal, but soldiers do not ignore an immediate nearby threat.
    s.target=null;
    if(s.helpingAllyId!==null){
@@ -770,7 +870,9 @@ function update(dt){
   else s.fatigue=Math.max(0,(s.fatigue||0)-dt*(regrouping?4.2:2.8));
   const recovery=(regrouping?3.2:((leaders[s.team].strategies||[]).includes('recover')?1.55:.5))*(1-(s.fatigue||0)*.004);
   s.energy=Math.min(100,s.energy+dt*Math.max(.12,recovery));
+  if(war.active&&!war.over&&Math.abs(s.x-hqX)<42&&Math.abs(s.y-H/2)<52){s.energy=Math.min(100,s.energy+dt*7.5);s.fatigue=Math.max(0,s.fatigue-dt*9);}
  }
+ updateWar(dt);
  shareSightings();
 }
 function draw(){
@@ -835,11 +937,13 @@ function draw(){
  const bi=buildLeaderIntel('blue'),ri=buildLeaderIntel('red');
  blueIntelLabel.textContent=`Blue intel: ${bi.count} reports · avg energy ${Math.round(bi.averageEnergy)} · ${bi.threatened} threatened`;
  redIntelLabel.textContent=`Red intel: ${ri.count} reports · avg energy ${Math.round(ri.averageEnergy)} · ${ri.threatened} threatened`;
- status.textContent=b===0||r===0?(b===0?'Red':'Blue')+' team wins — restart to play again':running?'Battle running':'Paused';
+ status.textContent=war.active?(war.over?war.winner.toUpperCase()+' wins the war':war.battleTimer>0?'Territory occupied — next battle preparing':'Continuous War running'):b===0||r===0?(b===0?'Red':'Blue')+' team wins — restart to play again':running?'Battle running':'Paused';
 }
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('reset').onclick=reset;
+document.getElementById('startWar').onclick=startWar;
+document.getElementById('pauseWar').onclick=()=>{if(!war.active)return;running=!running;document.getElementById('pauseWar').textContent=running?'Pause war':'Resume war';document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('add').onclick=()=>{
  for(let i=0;i<5;i++){soldiers.push(makeSoldier('blue',rand(75,190),rand(55,H-55)));soldiers.push(makeSoldier('red',rand(W-190,W-75),rand(55,H-55)));}
 };
