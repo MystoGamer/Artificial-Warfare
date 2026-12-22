@@ -339,12 +339,12 @@ function bestRememberedCombo(state){
 }
 function setStrategies(state,next,decision,reason){
  const cleaned=[...new Set(next)].filter(x=>strategyNames[x]);
- if(!cleaned.some(x=>['advance','defend','regroup'].includes(x)))cleaned.unshift('advance');
+ if(!cleaned.some(x=>['advance','defend','regroup','retreat'].includes(x)))cleaned.unshift('advance');
  const old=(state.strategies||[]).slice().sort().join(',');
  const fresh=cleaned.slice().sort().join(',');
  if(old!==fresh){
   state.strategies=cleaned;
-  state.strategy=cleaned.includes('regroup')?'regroup':cleaned.includes('defend')?'defend':'advance';
+  state.strategy=cleaned.includes('retreat')?'retreat':cleaned.includes('regroup')?'regroup':cleaned.includes('defend')?'defend':'advance';
   state.decision=decision;
   state.reason=reason;
   state.lastEvaluation=null;
@@ -406,8 +406,8 @@ function updateLeaders(dt){
   if(!leader){state.strategy='defeated';state.strategies=[];continue;}
   if(war.active&&!war.over){
    const teamEnergy=living.reduce((sum,s)=>sum+s.energy,0)/living.length;
-   if((leader.energy<18||teamEnergy<22)&&state.strategy!=='retreat')setStrategies(state,['retreat','recover','protect'],'Ordered retreat to headquarters','The leader judged the team too depleted to continue safely.');
-   else if(state.strategy==='retreat'&&teamEnergy>58)setStrategies(state,['advance','concentrate'],'Returned from headquarters','The team recovered enough energy to rejoin the campaign.');
+   if((leader.energy<18||teamEnergy<22)&&!(state.strategies||[]).includes('retreat'))setStrategies(state,['retreat','recover','protect'],'Ordered retreat to headquarters','The leader judged the team too depleted to continue safely.');
+   else if((state.strategies||[]).includes('retreat')&&teamEnergy>58)setStrategies(state,['advance','concentrate'],'Returned from headquarters','The team recovered enough energy to rejoin the campaign.');
   }
 
   state.regroupCooldown=Math.max(0,(state.regroupCooldown||0)-dt);
@@ -535,7 +535,8 @@ function findReinforcementTerritory(team){
 function addReinforcements(team,amount){
  const spawnTerritory=findReinforcementTerritory(team);
  for(let i=0;i<amount;i++){
-  const x=team==='blue'?rand(70,145):rand(W-145,W-70);
+  const centerX=40+spawnTerritory*(W-80)/6;
+  const x=rand(Math.max(25,centerX-34),Math.min(W-25,centerX+34));
   soldiers.push(makeSoldier(team,x,rand(55,H-55)));
  }
  return spawnTerritory;
