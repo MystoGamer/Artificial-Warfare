@@ -158,6 +158,18 @@ const learningBrains={
  blue:{actions:['advance','defend','recover','regroup'],weights:{advance:[0,0,0,0,0],defend:[0,0,0,0,0],recover:[0,0,0,0,0],regroup:[0,0,0,0,0]},rounds:0,liveUpdates:0,totalReward:0},
  red:{actions:['advance','defend','recover','regroup'],weights:{advance:[0,0,0,0,0],defend:[0,0,0,0,0],recover:[0,0,0,0,0],regroup:[0,0,0,0,0]},rounds:0,liveUpdates:0,totalReward:0}
 };
+const brainStorageKey='battle-draw-ai-v6-leader-brains';
+try{
+ const saved=JSON.parse(localStorage.getItem(brainStorageKey)||'null');
+ if(saved&&saved.version===1&&saved.brains){
+  for(const team of ['blue','red']){
+   const incoming=saved.brains[team];
+   if(incoming&&incoming.weights&&learningBrains[team].actions.every(a=>Array.isArray(incoming.weights[a])&&incoming.weights[a].length===5)){
+    learningBrains[team]={...learningBrains[team],...incoming};
+   }
+  }
+ }
+}catch(error){/* Keep fresh models if saved data is unavailable. */}
 const helpRequests={blue:new Map(),red:new Map()};
 const leaders={
  blue:{id:null,strategy:'advance',strategies:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'},
@@ -370,6 +382,7 @@ function refreshTrainingUI(){
   else var redMetric=`${label}: ${b.rounds} practice rounds · ${b.liveUpdates} live updates · reward index ${accuracy}`;
  }
  trainingMetrics.textContent=blueMetric+' | '+redMetric;
+ try{localStorage.setItem(brainStorageKey,JSON.stringify({version:1,brains:learningBrains}));}catch(error){/* Training still works for this session. */}
 }
 function updateLeaders(dt){
  for(const team of ['blue','red']){
@@ -449,20 +462,6 @@ function updateLeaders(dt){
    decision='Resumed the advance';
    reason='The team is ready to move and the immediate pressure is manageable.';
   }
-  // The learned policy chooses among broad strategies when the situation is not urgent.
-  const isolatedCount=intel.isolated||0;
-  const features=learningFeatures(avgEnergy,living.length,enemies.length,threatened,isolatedCount);
-  if(!threatened&&!outnumbered&&avgEnergy>34){
-   const learnedAction=chooseLearnedAction(learningBrains[team],features,false);
-   if(learnedAction==='advance')next=['advance','concentrate'];
-   else if(learnedAction==='defend')next=['defend','protect','concentrate'];
-   else if(learnedAction==='recover')next=['defend','recover','protect'];
-   else next=['regroup','recover','protect'];
-   decision='Learning AI chose '+learnedAction;
-   reason='The trainable decision model selected this strategy from current team conditions.';
-   if(learnedAction==='regroup')state.regroupElapsed=0;
-   state.learningPending={time:clock,action:learnedAction,features,friendly:living.length,enemy:enemies.length,energy:avgEnergy};
-  }
   // Personality nudges the combination but never overrides urgent team conditions.
   if(state.leaderType==='Aggressive'&&!next.includes('regroup')&&!threatened){
    next=next.filter(x=>x!=='cautious');next.push('aggressive');
@@ -482,6 +481,20 @@ function updateLeaders(dt){
      reason='A previous use of this combination was followed by improved team readiness.';
     }
    }
+  }
+  // The learned policy chooses among broad strategies when the situation is not urgent.
+  const isolatedCount=intel.isolated||0;
+  const features=learningFeatures(avgEnergy,living.length,enemies.length,threatened,isolatedCount);
+  if(!threatened&&!outnumbered&&avgEnergy>34){
+   const learnedAction=chooseLearnedAction(learningBrains[team],features,false);
+   if(learnedAction==='advance')next=['advance','concentrate'];
+   else if(learnedAction==='defend')next=['defend','protect','concentrate'];
+   else if(learnedAction==='recover')next=['defend','recover','protect'];
+   else next=['regroup','recover','protect'];
+   decision='Learning AI chose '+learnedAction;
+   reason='The trainable decision model selected this strategy from current team conditions.';
+   if(learnedAction==='regroup')state.regroupElapsed=0;
+   state.learningPending={time:clock,action:learnedAction,features,friendly:living.length,enemy:enemies.length,energy:avgEnergy};
   }
   // Keep medics active when the team already has them and recovery is useful.
   if(state.strategies.includes('medics')&&(needsRecovery||next.includes('recover')))next.push('medics');
