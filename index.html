@@ -819,7 +819,7 @@ function update(dt){
   }
   const mag=Math.hypot(ax,ay)||1;ax/=mag;ay/=mag;
   const fatigueSpeed=Math.max(.68,1-(s.fatigue||0)*.0032);
-  const warSpeedFactor=war.active?.48:1;
+  const warSpeedFactor=war.active?.15:1;
   const effectiveSpeed=s.speed*fatigueSpeed*warSpeedFactor;
   s.vx=s.vx*.82+ax*effectiveSpeed*.18;s.vy=s.vy*.82+ay*effectiveSpeed*.18;
   let nx=Math.max(14,Math.min(W-14,s.x+s.vx*dt)),ny=war.active?Math.max(MAP_OFFSET_Y+14,Math.min(MAP_OFFSET_Y+MAP_ROWS*CELL_H-14,s.y+s.vy*dt)):Math.max(14,Math.min(H-14,s.y+s.vy*dt));
@@ -855,6 +855,7 @@ function draw(){
  for(const s of soldiers){
   if(s.active===false)continue;
   ctx.save();
+  if(war.active){ctx.translate(s.x,s.y);ctx.scale(.20,.20);ctx.translate(-s.x,-s.y);}
   const color=s.team==='blue'?'#63a7ff':'#ff7777';
   if(s.memoryTime>0&&s.memory){
    ctx.beginPath();ctx.arc(s.memory.x,s.memory.y,8+Math.min(1,s.memoryTime/5)*5,0,Math.PI*2);
