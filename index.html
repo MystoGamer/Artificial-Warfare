@@ -110,7 +110,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <section class="leader-grid">
   <article class="leader-card blue-card">
     <h2>Blue leader</h2>
-    <div id="blueLeaderType">Personality: Balanced</div>
+    <div id="blueLeaderType">Personality: Balanced</div><div id="blueGeneration" class="note">Generation: 1 · Successions: 0</div>
     <div id="blueLeaderTraits" class="note">Prefers flexible decisions</div>
     <div><strong>Active strategies:</strong> <span id="blueStrategies">Advance + Concentrate</span></div>
     <div><strong>Last decision:</strong> <span id="blueDecision">Starting orders</span></div>
@@ -120,7 +120,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   </article>
   <article class="leader-card red-card">
     <h2>Red leader</h2>
-    <div id="redLeaderType">Personality: Balanced</div>
+    <div id="redLeaderType">Personality: Balanced</div><div id="redGeneration" class="note">Generation: 1 · Successions: 0</div>
     <div id="redLeaderTraits" class="note">Prefers flexible decisions</div>
     <div><strong>Active strategies:</strong> <span id="redStrategies">Defend + Recover + Protect Leader</span></div>
     <div><strong>Last decision:</strong> <span id="redDecision">Starting orders</span></div>
@@ -157,7 +157,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </div>
 </section>
 </div>
-<p class="note footer-note">V7.0: 50 connected sections, nine starting sections per team, edge-only expansion, simultaneous battles, mobile reinforcements, a camera-zoomable map, permanent headquarters, and HQ recovery. V6.0 leader training remains available.</p>
+<p class="note footer-note">V8.0: leader succession with 50% learning inheritance, fallback retreats after HQ capture, and 20-second territory battle lockouts. V6.0 leader training remains available.</p>
 </main>
 <script>
 (() => {
@@ -168,16 +168,20 @@ let soldiers=[],running=true,last=0,clock=0,nextId=1;
 const MAP_COLS=10,MAP_ROWS=5,CELL_W=W/MAP_COLS,CELL_H=CELL_W,MAP_OFFSET_Y=(H-MAP_ROWS*CELL_H)/2;
 const territoryNames=Array.from({length:50},(_,i)=>'Section '+(i+1));
 let cameraZoom=1,cameraX=W/2,cameraY=H/2;
-let war={active:false,over:false,territories:[],reinforcementTimer:18,mapTimer:0,battles:0,log:'No active war.'};
+let war={active:false,over:false,territories:[],reinforcementTimer:18,mapTimer:0,battles:0,contested:[],battleLocks:{},log:'No active war.'};
 const cellAt=(x,y)=>Math.max(0,Math.min(4,Math.floor((y-MAP_OFFSET_Y)/CELL_H)))*10+Math.max(0,Math.min(9,Math.floor(x/CELL_W)));
 const cellXY=i=>({col:i%10,row:Math.floor(i/10)});
 const adjacentCells=i=>{const {col,row}=cellXY(i),a=[];if(col>0)a.push(i-1);if(col<9)a.push(i+1);if(row>0)a.push(i-10);if(row<4)a.push(i+10);return a;};
 const teamHQCell=team=>team==='blue'?11:38;
 const teamHQPoint=team=>{const p=cellXY(teamHQCell(team));return{x:(p.col+.5)*CELL_W,y:MAP_OFFSET_Y+(p.row+.5)*CELL_H};};
-function canEnterCell(team,from,to){if(to===from)return true;if(!adjacentCells(from).includes(to))return false;if(war.territories[to]===team)return true;return adjacentCells(to).some(i=>war.territories[i]===team);}
+function teamRallyPoint(team){if(!war.active)return teamHQPoint(team);const h=cellXY(teamHQCell(team)),owned=war.territories.map((v,i)=>v===team?i:-1).filter(i=>i>=0);if(!owned.length)return teamHQPoint(team);owned.sort((a,b)=>{const A=cellXY(a),B=cellXY(b);return Math.abs(A.col-h.col)+Math.abs(A.row-h.row)-Math.abs(B.col-h.col)-Math.abs(B.row-h.row);});const p=cellXY(owned[0]);return{x:(p.col+.5)*CELL_W,y:MAP_OFFSET_Y+(p.row+.5)*CELL_H};}
+function canEnterCell(team,from,to){if(to===from)return true;if(!adjacentCells(from).includes(to))return false;const lock=war.battleLocks&&war.battleLocks[to];if(lock&&lock.team===team&&lock.time>0)return false;if(war.territories[to]===team)return true;return adjacentCells(to).some(i=>war.territories[i]===team);}
 function captureOpenSections(){
  let changed=false;
- for(let i=0;i<50;i++){const present=soldiers.filter(s=>s.active!==false&&cellAt(s.x,s.y)===i);if(!present.length)continue;const blue=present.some(s=>s.team==='blue'),red=present.some(s=>s.team==='red');if(blue===red)continue;const team=blue?'blue':'red';if(war.territories[i]!==team&&adjacentCells(i).some(n=>war.territories[n]===team)){const old=war.territories[i];war.territories[i]=team;changed=true;war.battles++;war.log=`${team.toUpperCase()} captured Section ${i+1}${old==='neutral'?' from neutral control':` from ${old.toUpperCase()}`}.`;}}
+ for(let i=0;i<50;i++){const present=soldiers.filter(s=>s.active!==false&&cellAt(s.x,s.y)===i),blue=present.some(s=>s.team==='blue'),red=present.some(s=>s.team==='red');
+  if(blue&&red){war.contested[i]=true;continue;}if(!blue&&!red){war.contested[i]=false;continue;}
+  const team=blue?'blue':'red';if(war.contested[i]){const loser=team==='blue'?'red':'blue';war.battleLocks[i]={team:loser,time:20};war.log+=` ${team.toUpperCase()} won Section ${i+1}; ${loser.toUpperCase()} must stay out for 20 seconds and attack elsewhere or retreat.`;war.contested[i]=false;}
+  if(war.territories[i]!==team&&adjacentCells(i).some(n=>war.territories[n]===team)){const old=war.territories[i];war.territories[i]=team;changed=true;war.battles++;war.log+=` ${team.toUpperCase()} captured Section ${i+1}${old==='neutral'?' from neutral control':` from ${old.toUpperCase()}`}.`;}}
  const b=ownedCount('blue'),r=ownedCount('red');if(b===0||r===0){war.over=true;war.active=false;war.winner=b>0?'blue':'red';war.log+=` ${war.winner.toUpperCase()} controls the entire map and wins the war!`;running=false;document.getElementById('toggle').textContent='Resume';}return changed;
 }
 const warMap=document.getElementById('warMap'),warStatus=document.getElementById('warStatus'),warLog=document.getElementById('warLog');
@@ -202,14 +206,14 @@ try{
 }catch(error){/* Keep fresh models if saved data is unavailable. */}
 const helpRequests={blue:new Map(),red:new Map()};
 const leaders={
- blue:{id:null,strategy:'advance',strategies:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'},
- red:{id:null,strategy:'defend',strategies:['defend','recover','protect'],leaderType:'Defensive',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'}
+ blue:{id:null,strategy:'advance',strategies:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports',generation:1,successionCount:0,pendingSuccession:false,hqLossHandled:false},
+ red:{id:null,strategy:'defend',strategies:['defend','recover','protect'],leaderType:'Defensive',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports',generation:1,successionCount:0,pendingSuccession:false,hqLossHandled:false}
 };
 const bluePlan=document.getElementById('bluePlan'),redPlan=document.getElementById('redPlan');
 const blueIntelLabel=document.getElementById('blueIntel'),redIntelLabel=document.getElementById('redIntel');
 const leaderUI={
- blue:{type:document.getElementById('blueLeaderType'),traits:document.getElementById('blueLeaderTraits'),strategies:document.getElementById('blueStrategies'),decision:document.getElementById('blueDecision'),reason:document.getElementById('blueReason'),memory:document.getElementById('blueMemory'),suggestions:document.getElementById('blueSuggestions')},
- red:{type:document.getElementById('redLeaderType'),traits:document.getElementById('redLeaderTraits'),strategies:document.getElementById('redStrategies'),decision:document.getElementById('redDecision'),reason:document.getElementById('redReason'),memory:document.getElementById('redMemory'),suggestions:document.getElementById('redSuggestions')}
+ blue:{type:document.getElementById('blueLeaderType'),generation:document.getElementById('blueGeneration'),traits:document.getElementById('blueLeaderTraits'),strategies:document.getElementById('blueStrategies'),decision:document.getElementById('blueDecision'),reason:document.getElementById('blueReason'),memory:document.getElementById('blueMemory'),suggestions:document.getElementById('blueSuggestions')},
+ red:{type:document.getElementById('redLeaderType'),generation:document.getElementById('redGeneration'),traits:document.getElementById('redLeaderTraits'),strategies:document.getElementById('redStrategies'),decision:document.getElementById('redDecision'),reason:document.getElementById('redReason'),memory:document.getElementById('redMemory'),suggestions:document.getElementById('redSuggestions')}
 };
 const leaderProfiles={
  Aggressive:{bias:'aggressive',description:'Favours pressure and decisive advances.'},
@@ -251,7 +255,7 @@ function reset(){
   const leaderType=team==='blue'?'Balanced':'Defensive';
   leaders[team]={id:null,strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',
    strategies:selected,leaderType,timer:3.5,regroupElapsed:0,regroupCooldown:0,reports:{},
-   decision:'Starting orders',reason:'Opening combination selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'};
+   decision:'Starting orders',reason:'Opening combination selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports',generation:1,successionCount:0,pendingSuccession:false,hqLossHandled:false};
  }
  for(let i=0;i<14;i++){
   if(war.active){const bc=[0,1,2,10,11,12,20,21,22][i%9],rc=[27,28,29,37,38,39,47,48,49][i%9],bp=cellXY(bc),rp=cellXY(rc);soldiers.push(makeSoldier('blue',rand(bp.col*CELL_W+14,(bp.col+1)*CELL_W-14),rand(MAP_OFFSET_Y+bp.row*CELL_H+14,MAP_OFFSET_Y+(bp.row+1)*CELL_H-14)));soldiers.push(makeSoldier('red',rand(rp.col*CELL_W+14,(rp.col+1)*CELL_W-14),rand(MAP_OFFSET_Y+rp.row*CELL_H+14,MAP_OFFSET_Y+(rp.row+1)*CELL_H-14)));}else{soldiers.push(makeSoldier('blue',rand(75,210),rand(65,H-65)));soldiers.push(makeSoldier('red',rand(W-210,W-75),rand(65,H-65)));}}
@@ -267,7 +271,7 @@ function reset(){
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function nearestEnemy(s){
  let best=null,bd=s.awareness,here=cellAt(s.x,s.y),allowed=new Set([here,...adjacentCells(here)]);
- for(const o of soldiers)if(o.active!==false&&o.team!==s.team&&(!war.active||allowed.has(cellAt(o.x,o.y)))){const d=dist(s,o);if(d<bd){best=o;bd=d;}}
+ for(const o of soldiers)if(o.active!==false&&o.team!==s.team&&(!war.active||allowed.has(cellAt(o.x,o.y)))){const ec=cellAt(o.x,o.y),lock=war.active&&war.battleLocks[ec];if(lock&&lock.team===s.team)continue;const d=dist(s,o);if(d<bd){best=o;bd=d;}}
  return best;
 }
 function alliesNear(s,r){
@@ -416,14 +420,15 @@ function updateLeaders(dt){
   const state=leaders[team],intel=buildLeaderIntel(team);
   const living=soldiers.filter(s=>s.active!==false&&s.team===team);
   let leader=living.find(s=>s.id===state.id);
-  if(!leader){leader=living[0]||null;state.id=leader?leader.id:null;}
+  if(!leader){if(state.id!==null)state.pendingSuccession=true;leader=living[0]||null;if(leader&&state.pendingSuccession){state.generation=(state.generation||1)+1;state.successionCount=(state.successionCount||0)+1;state.leaderType=['Aggressive','Defensive','Balanced','Cautious'][Math.floor(Math.random()*4)];for(const action of learningBrains[team].actions)learningBrains[team].weights[action]=learningBrains[team].weights[action].map(w=>w*.5);state.memory=(state.memory||[]).slice(-4).map(m=>({...m,score:m.score*.5,uses:Math.max(1,Math.ceil(m.uses*.5)),successes:Math.ceil(m.successes*.5)}));state.decision='New leader inherited the legacy';state.reason='The successor inherited 50% of the previous leader’s learned decision weights and half of the recent strategic lessons.';state.lastEvaluation=null;state.learningPending=null;if(war.active)war.log+=` ${team.toUpperCase()} appointed a successor leader (Generation ${state.generation}), inheriting half of the previous leader’s learning.`;}state.id=leader?leader.id:null;state.pendingSuccession=!leader&&state.pendingSuccession;}
   for(const s of living)s.leader=false;
   if(leader)leader.leader=true;
   if(!leader){state.strategy='defeated';state.strategies=[];continue;}
   if(war.active&&!war.over){
-   const teamEnergy=living.reduce((sum,s)=>sum+s.energy,0)/living.length;
-   if((leader.energy<18||teamEnergy<22)&&!(state.strategies||[]).includes('retreat'))setStrategies(state,['retreat','recover','protect'],'Ordered retreat to headquarters','The leader judged the team too depleted to continue safely.');
-   else if((state.strategies||[]).includes('retreat')&&teamEnergy>58)setStrategies(state,['advance','concentrate'],'Returned from headquarters','The team recovered enough energy to rejoin the campaign.');
+   const teamEnergy=living.reduce((sum,s)=>sum+s.energy,0)/living.length,hqLost=war.territories[teamHQCell(team)]!==team;
+   if(hqLost&&!state.hqLossHandled){state.hqLossHandled=true;setStrategies(state,['retreat','recover','protect'],'HQ lost — retreat to fallback','The headquarters was captured. The team is withdrawing to its nearest remaining owned section to regroup and recover.');}
+   else if((leader.energy<18||teamEnergy<22)&&!(state.strategies||[]).includes('retreat'))setStrategies(state,['retreat','recover','protect'],'Ordered retreat to rally point','The leader judged the team too depleted to continue safely.');
+   else if((state.strategies||[]).includes('retreat')&&teamEnergy>58)setStrategies(state,['advance','concentrate'],'Returned from fallback rally','The team recovered enough energy to rejoin the campaign.');
   }
 
   state.regroupCooldown=Math.max(0,(state.regroupCooldown||0)-dt);
@@ -537,7 +542,7 @@ function updateLeaders(dt){
 }
 function startWar(){
  const territories=Array(50).fill('neutral');for(const i of [0,1,2,10,11,12,20,21,22])territories[i]='blue';for(const i of [27,28,29,37,38,39,47,48,49])territories[i]='red';
- war={active:true,over:false,territories,reinforcementTimer:15,mapTimer:0,battles:0,log:'The 50-section Continuous War has begun. Both teams are expanding from their home regions.'};selectedTerritory=-1;reset();running=true;document.getElementById('toggle').textContent='Pause';renderWarMap();
+ war={active:true,over:false,territories,reinforcementTimer:15,mapTimer:0,battles:0,contested:Array(50).fill(false),battleLocks:{},log:'The 50-section Continuous War has begun. Both teams are expanding from their home regions.'};selectedTerritory=-1;reset();running=true;document.getElementById('toggle').textContent='Pause';renderWarMap();
 }
 function ownedCount(team){return war.territories.filter(owner=>owner===team).length;}
 function findReinforcementTerritory(team){
@@ -553,7 +558,7 @@ function renderWarMap(){
  warStatus.textContent=war.over?`WAR OVER — ${war.winner.toUpperCase()} wins after ${war.battles} section captures.`:war.active?`50 sections · Blue owns ${blue}/50 · Red owns ${red}/50 · ${active} active battle(s) · Click a section to zoom`:'No active war. Start a new campaign to begin.';warLog.textContent=war.log;
 }
 function updateWar(dt){
- if(!war.active||war.over)return;war.mapTimer-=dt;const changed=captureOpenSections();war.reinforcementTimer-=dt;
+ if(!war.active||war.over)return;war.mapTimer-=dt;for(const [cell,lock] of Object.entries(war.battleLocks||{})){lock.time-=dt;if(lock.time<=0)delete war.battleLocks[cell];}const changed=captureOpenSections();war.reinforcementTimer-=dt;
  if(war.reinforcementTimer<=0){war.reinforcementTimer=20;for(const team of ['blue','red']){const territories=ownedCount(team),population=soldiers.filter(s=>s.active!==false&&s.team===team).length;if(territories>0){const amount=Math.max(1,Math.floor((territories*1.15)/(1+population/55)));const loc=addReinforcements(team,amount);war.log+=` ${team.toUpperCase()} sent ${amount} reinforcement(s) from Section ${loc+1}.`;}}}
  if(war.mapTimer<=0||changed){war.mapTimer=.6;renderWarMap();}
 }
@@ -609,13 +614,11 @@ function update(dt){
   const teamState=leaders[s.team];
   const activeSet=teamState.strategies||[teamState.strategy];
   const regrouping=activeSet.includes('regroup');
-  const hq=teamHQPoint(s.team),hqX=hq.x;
-  const hqOwned=!war.active||war.territories[teamHQCell(s.team)]===s.team;
-  if(war.active&&!hqOwned)s.retreating=false;
-  if(war.active&&!war.over&&hqOwned&&!s.retreating&&(s.energy<12||s.fatigue>92))s.retreating=true;
+  const hq=teamHQPoint(s.team),rally=war.active?teamRallyPoint(s.team):hq,hqX=rally.x,hqY=rally.y;
+  if(war.active&&!war.over&&!s.retreating&&(s.energy<12||s.fatigue>92))s.retreating=true;
   if(s.retreating&&s.energy>68&&s.fatigue<34)s.retreating=false;
   const teamRetreat=activeSet.includes('retreat');
-  const retreating=war.active&&!war.over&&hqOwned&&(teamRetreat||s.retreating);
+  const retreating=war.active&&!war.over&&(teamRetreat||s.retreating);
   s.isMedic=activeSet.includes('medics') && s.id%7<2;
   let medicAlly=null;
   if(s.isMedic){
@@ -682,8 +685,8 @@ function update(dt){
   const low=s.energy<retreatLine&&s.bravery<.88;
   if(retreating){
    s.target=null;s.helpingAllyId=null;s.helpTime=0;s.rescuing=false;
-   const dx=hqX-s.x,dy=hq.y-s.y,d=Math.hypot(dx,dy)||1;
-   if(Math.abs(s.x-hqX)>38||Math.abs(s.y-H/2)>48){ax=dx/d*1.35;ay=dy/d*1.35;}
+   const dx=hqX-s.x,dy=hqY-s.y,d=Math.hypot(dx,dy)||1;
+   if(Math.abs(s.x-hqX)>38||Math.abs(s.y-hqY)>48){ax=dx/d*1.35;ay=dy/d*1.35;}
   }else if(regrouping){
    // Regroup remains the goal, but soldiers do not ignore an immediate nearby threat.
    s.target=null;
@@ -823,6 +826,7 @@ function update(dt){
    if(d>0&&d<((leaders[s.team].strategies||[]).includes('spread')?34:20)){ax+=dx/d*((leaders[s.team].strategies||[]).includes('spread')?1.15:.8);ay+=dy/d*((leaders[s.team].strategies||[]).includes('spread')?1.15:.8);}
   }
   }
+  if(war.active){const c=cellAt(s.x,s.y),lock=war.battleLocks[c];if(lock&&lock.team===s.team){const exits=adjacentCells(c).filter(i=>canEnterCell(s.team,c,i));if(exits.length){const h=cellXY(cellAt(rally.x,rally.y)),exit=exits.sort((a,b)=>{const A=cellXY(a),B=cellXY(b);return Math.abs(A.col-h.col)+Math.abs(A.row-h.row)-Math.abs(B.col-h.col)-Math.abs(B.row-h.row);})[0],p=cellXY(exit);ax=(p.col+.5)*CELL_W-s.x;ay=MAP_OFFSET_Y+(p.row+.5)*CELL_H-s.y;}}}
   const mag=Math.hypot(ax,ay)||1;ax/=mag;ay/=mag;
   const fatigueSpeed=Math.max(.68,1-(s.fatigue||0)*.0032);
   const warSpeedFactor=war.active?.25:1;
@@ -837,7 +841,7 @@ function update(dt){
   else s.fatigue=Math.max(0,(s.fatigue||0)-dt*(regrouping?4.2:2.8));
   const recovery=(regrouping?3.2:((leaders[s.team].strategies||[]).includes('recover')?1.55:.5))*(1-(s.fatigue||0)*.004);
   s.energy=Math.min(100,s.energy+dt*Math.max(.12,recovery));
-  if(war.active&&!war.over&&hqOwned&&Math.abs(s.x-hqX)<CELL_W*.32&&Math.abs(s.y-hq.y)<CELL_H*.32){s.energy=Math.min(100,s.energy+dt*7.5);s.fatigue=Math.max(0,s.fatigue-dt*9);}
+  if(war.active&&!war.over&&Math.abs(s.x-hqX)<CELL_W*.32&&Math.abs(s.y-hqY)<CELL_H*.32){s.energy=Math.min(100,s.energy+dt*7.5);s.fatigue=Math.max(0,s.fatigue-dt*9);}
  }
  updateWar(dt);
  shareSightings();
@@ -905,7 +909,7 @@ function draw(){
  redPlan.textContent='Red leader: '+leaders.red.strategy[0].toUpperCase()+leaders.red.strategy.slice(1);
  for(const team of ['blue','red']){
   const state=leaders[team],ui=leaderUI[team];
-  ui.type.textContent='Personality: '+state.leaderType;
+  ui.type.textContent='Personality: '+state.leaderType;ui.generation.textContent=`Generation: ${state.generation||1} · Successions: ${state.successionCount||0}`;
   ui.traits.textContent=leaderProfiles[state.leaderType]?.description||'Adapts to the situation.';
   ui.strategies.textContent=(state.strategies||[]).map(x=>strategyNames[x]||x).join(' + ')||'None';
   ui.decision.textContent=state.decision||'No change yet';
