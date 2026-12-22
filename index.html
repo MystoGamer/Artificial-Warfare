@@ -1,0 +1,747 @@
+!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Individual Soldier AI — Version 5.0</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif}
+body{margin:0;padding:12px;background:#101722;color:#eef3fb}
+main{max-width:1500px;margin:auto}
+.topbar{margin-bottom:10px}
+h1{margin:0 0 2px;font-size:clamp(1.25rem,2vw,1.8rem)}
+p{color:#b8c5d6;line-height:1.35;margin:5px 0}
+.dashboard{display:grid;grid-template-columns:minmax(285px,350px) minmax(0,1fr);gap:12px;align-items:start}
+.control-panel{display:flex;flex-direction:column;gap:8px;min-width:0}
+.battle-panel{min-width:0;position:sticky;top:8px}
+.controls{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+button{border:1px solid #43536a;background:#1d2a3a;color:white;padding:7px 10px;border-radius:8px;cursor:pointer;font-weight:600;font-size:.86rem}
+button:hover{background:#2a3b51}
+.stats{display:flex;gap:6px 12px;flex-wrap:wrap;margin:2px 0;font-size:.82rem}
+.blue{color:#65a9ff}.red{color:#ff8585}
+canvas{width:100%;height:auto;display:block;border:1px solid #34445a;border-radius:10px;background:#172334}
+.note{font-size:.78rem}
+.legend{display:flex;gap:5px 12px;flex-wrap:wrap;color:#c5d1e0;font-size:.75rem;margin-top:7px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+.orders,.leader-grid{margin:0;padding:9px;border:1px solid #34445a;border-radius:10px;background:#151f2d}
+.orders h2,.leader-card h2{font-size:.9rem;margin:0 0 7px}
+.order-grid{display:grid;grid-template-columns:1fr;gap:7px}
+.order-grid label{display:flex;flex-direction:column;gap:4px;font-weight:650;font-size:.82rem}
+select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7px;padding:7px;font:inherit;font-size:.8rem;width:100%;min-width:0}
+.leader-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.leader-card{padding:8px;border:1px solid #34445a;border-radius:8px;background:#101925;line-height:1.35;overflow-wrap:anywhere;font-size:.77rem}
+.blue-card{border-left:3px solid #65a9ff}.red-card{border-left:3px solid #ff8585}
+.leader-card div{margin:4px 0}
+.footer-note{margin-top:10px}
+@media(max-width:850px){
+ body{padding:8px}.dashboard{grid-template-columns:1fr}.battle-panel{position:static;grid-row:1}
+ .control-panel{grid-row:2}.order-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:520px){.leader-grid{grid-template-columns:1fr 1fr}.order-grid{grid-template-columns:1fr}.legend{font-size:.7rem}}
+</style>
+</head>
+<body>
+<main>
+<header class="topbar">
+<h1>Individual Soldier AI — V5.0</h1>
+<p>Starting orders, autonomous leaders, personalities, and medic support.</p>
+</header>
+<div class="dashboard">
+<aside class="control-panel">
+<div class="controls">
+<button id="toggle">Pause</button>
+<button id="reset">Restart battle</button>
+<button id="add">Add 5 soldiers to each team</button>
+</div>
+<section class="orders">
+  <h2>Starting strategy combinations</h2>
+  <p class="note">Choose each team's opening combination, then press Restart battle to apply changes. Once the battle starts, its leader can change the active strategies.</p>
+  <div class="order-grid">
+    <label class="blue">Blue starting orders
+      <select id="blueStart">
+        <option value="advance,concentrate">Advance + Concentrate</option>
+        <option value="defend,recover,protect">Defend + Recover + Protect Leader</option>
+        <option value="advance,aggressive,concentrate">Advance + Aggressive + Concentrate</option>
+        <option value="advance,cautious,spread">Advance + Cautious + Spread Out</option>
+        <option value="defend,recover,medics,protect">Defend + Recover + Medics + Protect Leader</option>
+        <option value="advance,concentrate,medics">Advance + Concentrate + Medics</option>
+        <option value="regroup,recover,protect">Regroup + Recover + Protect Leader</option>
+      </select>
+    </label>
+    <label class="red">Red starting orders
+      <select id="redStart">
+        <option value="advance,concentrate">Advance + Concentrate</option>
+        <option value="defend,recover,protect" selected>Defend + Recover + Protect Leader</option>
+        <option value="advance,aggressive,concentrate">Advance + Aggressive + Concentrate</option>
+        <option value="advance,cautious,spread">Advance + Cautious + Spread Out</option>
+        <option value="defend,recover,medics,protect">Defend + Recover + Medics + Protect Leader</option>
+        <option value="advance,concentrate,medics">Advance + Concentrate + Medics</option>
+        <option value="regroup,recover,protect">Regroup + Recover + Protect Leader</option>
+      </select>
+    </label>
+  </div>
+</section>
+<section class="leader-grid">
+  <article class="leader-card blue-card">
+    <h2>Blue leader</h2>
+    <div id="blueLeaderType">Personality: Balanced</div>
+    <div id="blueLeaderTraits" class="note">Prefers flexible decisions</div>
+    <div><strong>Active strategies:</strong> <span id="blueStrategies">Advance + Concentrate</span></div>
+    <div><strong>Last decision:</strong> <span id="blueDecision">Starting orders</span></div>
+    <div><strong>Reason:</strong> <span id="blueReason">Opening plan selected by player</span></div>
+    <div><strong>Memory:</strong> <span id="blueMemory">No lessons yet</span></div>
+    <div><strong>Suggestions:</strong> <span id="blueSuggestions">Waiting for reports</span></div>
+  </article>
+  <article class="leader-card red-card">
+    <h2>Red leader</h2>
+    <div id="redLeaderType">Personality: Balanced</div>
+    <div id="redLeaderTraits" class="note">Prefers flexible decisions</div>
+    <div><strong>Active strategies:</strong> <span id="redStrategies">Defend + Recover + Protect Leader</span></div>
+    <div><strong>Last decision:</strong> <span id="redDecision">Starting orders</span></div>
+    <div><strong>Reason:</strong> <span id="redReason">Opening plan selected by player</span></div>
+    <div><strong>Memory:</strong> <span id="redMemory">No lessons yet</span></div>
+    <div><strong>Suggestions:</strong> <span id="redSuggestions">Waiting for reports</span></div>
+  </article>
+</section>
+<div class="stats">
+<span class="blue" id="blueCount">Blue: 14</span>
+<span class="red" id="redCount">Red: 14</span>
+<span id="status">Battle running</span>
+<span id="bluePlan" class="blue">Blue leader: Advance</span>
+<span id="redPlan" class="red">Red leader: Advance</span>
+<span class="blue" id="blueIntel">Blue intel: waiting for reports</span>
+<span class="red" id="redIntel">Red intel: waiting for reports</span>
+</div>
+</aside>
+<section class="battle-panel">
+<canvas id="field" width="960" height="560"></canvas>
+<div class="legend">
+<span><i class="dot" style="background:#63a7ff"></i>Blue team</span>
+<span><i class="dot" style="background:#ff7777"></i>Red team</span>
+<span>Thin line: current target</span>
+<span>Faint ring: remembered enemy location</span>
+<span>Cyan ring: assigned helper</span>
+<span>Gold star and ring: team leader</span>
+<span>Small orange bar: fatigue</span><span>Red +: medic</span>
+</div>
+</section>
+</div>
+<p class="note footer-note">Soldiers send periodic reports about energy, nearby threats, nearby teammates, and enemy sightings. Leaders use recent reports to guide their strategy. During regrouping, soldiers still respond to immediate danger instead of blindly running toward the leader. Soldier personalities and fatigue remain active. Leaders remember recent strategy outcomes, review soldier recommendations, and adapt their combinations. Soldier personalities influence initiative and cooperation; independent soldiers can make limited local decisions. Medics are marked with a small red plus. This is a rule-based simulation, not machine-learning training.</p>
+</main>
+<script>
+(() => {
+const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
+const W=canvas.width,H=canvas.height;
+const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),status=document.getElementById('status');
+let soldiers=[],running=true,last=0,clock=0,nextId=1;
+const teamIntel={blue:null,red:null};
+const helpRequests={blue:new Map(),red:new Map()};
+const leaders={
+ blue:{id:null,strategy:'advance',strategies:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'},
+ red:{id:null,strategy:'defend',strategies:['defend','recover','protect'],leaderType:'Defensive',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'}
+};
+const bluePlan=document.getElementById('bluePlan'),redPlan=document.getElementById('redPlan');
+const blueIntelLabel=document.getElementById('blueIntel'),redIntelLabel=document.getElementById('redIntel');
+const leaderUI={
+ blue:{type:document.getElementById('blueLeaderType'),traits:document.getElementById('blueLeaderTraits'),strategies:document.getElementById('blueStrategies'),decision:document.getElementById('blueDecision'),reason:document.getElementById('blueReason'),memory:document.getElementById('blueMemory'),suggestions:document.getElementById('blueSuggestions')},
+ red:{type:document.getElementById('redLeaderType'),traits:document.getElementById('redLeaderTraits'),strategies:document.getElementById('redStrategies'),decision:document.getElementById('redDecision'),reason:document.getElementById('redReason'),memory:document.getElementById('redMemory'),suggestions:document.getElementById('redSuggestions')}
+};
+const leaderProfiles={
+ Aggressive:{bias:'aggressive',description:'Favours pressure and decisive advances.'},
+ Defensive:{bias:'defensive',description:'Favours protection, recovery, and stable positions.'},
+ Balanced:{bias:'balanced',description:'Balances pressure, safety, and recovery.'},
+ Cautious:{bias:'cautious',description:'Avoids unnecessary risk and values team readiness.'}
+};
+const strategyNames={advance:'Advance',defend:'Defend',regroup:'Regroup',recover:'Recover',protect:'Protect Leader',concentrate:'Concentrate',spread:'Spread Out',aggressive:'Aggressive',cautious:'Cautious',medics:'Medics'};
+const rand=(a,b)=>a+Math.random()*(b-a);
+function makeSoldier(team,x,y){
+ const traits=['bold','steady','cautious','loyal','independent'];
+ const personality=traits[Math.floor(Math.random()*traits.length)];
+ const profile={
+  bold:{bravery:rand(.82,1),speed:rand(45,59),awareness:rand(130,185)},
+  steady:{bravery:rand(.58,.78),speed:rand(42,56),awareness:rand(135,180)},
+  cautious:{bravery:rand(.32,.52),speed:rand(40,53),awareness:rand(150,195)},
+  loyal:{bravery:rand(.55,.78),speed:rand(41,54),awareness:rand(135,180)},
+  independent:{bravery:rand(.5,.75),speed:rand(44,58),awareness:rand(125,175)}
+ }[personality];
+ return {id:nextId++,team,x,y,vx:0,vy:0,energy:rand(70,100),target:null,
+  think:rand(0,.2),cooldown:rand(0,1),bravery:profile.bravery,awareness:profile.awareness,
+  speed:profile.speed,memory:null,memoryTime:0,helpX:null,helpY:null,helpTime:0,rescuing:false,helpingAllyId:null,
+  personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium'};
+}
+function personalityCohesion(s){
+ if(s.personality==='loyal')return 1.35;
+ if(s.personality==='independent')return .55;
+ return 1;
+}
+function personalityRetreatThreshold(s){
+ if(s.personality==='bold')return 16;
+ if(s.personality==='cautious')return 34;
+ return 23;
+}
+function reset(){
+ soldiers=[];nextId=1;clock=0;teamIntel.blue=null;teamIntel.red=null;helpRequests.blue.clear();helpRequests.red.clear();
+ for(const team of ['blue','red']){
+  const selected=(document.getElementById(team+'Start')?.value|| (team==='blue'?'advance,concentrate':'defend,recover,protect')).split(',');
+  const leaderType=team==='blue'?'Balanced':'Defensive';
+  leaders[team]={id:null,strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',
+   strategies:selected,leaderType,timer:3.5,regroupElapsed:0,regroupCooldown:0,reports:{},
+   decision:'Starting orders',reason:'Opening combination selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'};
+ }
+ for(let i=0;i<14;i++){
+  soldiers.push(makeSoldier('blue',rand(75,210),rand(65,H-65)));
+  soldiers.push(makeSoldier('red',rand(W-210,W-75),rand(65,H-65)));
+ }
+ // Give the leaders distinct but readable strategic personalities.
+ const types=['Aggressive','Defensive','Balanced','Cautious'];
+ for(const team of ['blue','red']){
+  const state=leaders[team];
+  state.leaderType=types[Math.floor(Math.random()*types.length)];
+ }
+ status.textContent='Battle running';
+}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function nearestEnemy(s){
+ let best=null,bd=s.awareness;
+ for(const o of soldiers)if(o.active!==false&&o.team!==s.team){
+  const d=dist(s,o);if(d<bd){best=o;bd=d;}
+ }
+ return best;
+}
+function alliesNear(s,r){
+ let arr=[];for(const a of soldiers)if(a!==s&&a.active!==false&&a.team===s.team&&dist(s,a)<r)arr.push(a);
+ return arr;
+}
+function shareSightings(){
+ // Teammates can pass along a recent sighting if they are close enough.
+ for(const s of soldiers){
+  if(s.active===false)continue;
+  const allies=alliesNear(s,115);
+  if(s.memoryTime>0){
+   for(const a of allies)if(a.memoryTime<s.memoryTime*.72){
+    a.memory={x:s.memory.x,y:s.memory.y};a.memoryTime=Math.max(a.memoryTime,s.memoryTime*.72);
+   }
+  }
+ }
+}
+function sendStatusReports(dt){
+ // Reports are staggered so every soldier does not report on the same frame.
+ for(const s of soldiers){
+  if(s.active===false)continue;
+  s.reportTimer=(s.reportTimer||0)-dt;
+  if(s.reportTimer>0)continue;
+  s.reportTimer=rand(.85,1.25);
+  let nearbyEnemies=0,closestThreat=Infinity,nearbyTeammates=0;
+  for(const other of soldiers){
+   if(other===s||other.active===false)continue;
+   const d=dist(s,other);
+   if(other.team!==s.team){if(d<190)nearbyEnemies++;closestThreat=Math.min(closestThreat,d);}
+   else if(d<150)nearbyTeammates++;
+  }
+  const remembered=s.memoryTime>0&&s.memory?{x:s.memory.x,y:s.memory.y}:null;
+  const enemySeen=nearbyEnemies>0||!!remembered;
+  const status=s.energy<30?'low energy':nearbyEnemies>0?'enemy contact':nearbyTeammates===0?'isolated':'steady';
+  let suggestion='steady';
+  if(s.energy<34)suggestion='recover';
+  else if(closestThreat<72&&s.energy<58)suggestion='defend';
+  else if(nearbyTeammates===0&&s.personality!=='independent')suggestion='regroup';
+  else if(s.personality==='bold'&&nearbyEnemies>0&&s.energy>62)suggestion='advance';
+  leaders[s.team].reports[s.id]={
+   energy:s.energy,nearbyEnemies,closestThreat,nearbyTeammates,
+   isolated:nearbyTeammates===0,enemySeen,remembered,status,suggestion,personality:s.personality,time:clock
+  };
+ }
+}
+function buildLeaderIntel(team){
+ const state=leaders[team],living=soldiers.filter(s=>s.active!==false&&s.team===team);
+ const reports=Object.entries(state.reports||{}).map(([id,r])=>({id,...r}))
+  .filter(r=>clock-r.time<=4.2&&living.some(s=>s.id===Number(r.id)));
+ if(!reports.length){
+  return {count:0,averageEnergy:living.length?living.reduce((v,s)=>v+s.energy,0)/living.length:0,
+   threatened:0,enemyContact:0,isolated:0,lowEnergy:0,averageEnemies:0,suggestions:{recover:0,defend:0,regroup:0,advance:0}};
+ }
+ return {
+  count:reports.length,
+  averageEnergy:reports.reduce((v,r)=>v+r.energy,0)/reports.length,
+  threatened:reports.filter(r=>r.closestThreat<105).length,
+  enemyContact:reports.filter(r=>r.nearbyEnemies>0).length,
+  isolated:reports.filter(r=>r.isolated).length,
+  lowEnergy:reports.filter(r=>r.energy<38).length,
+  averageEnemies:reports.reduce((v,r)=>v+r.nearbyEnemies,0)/reports.length,
+  suggestions:{recover:reports.filter(r=>r.suggestion==='recover').length,defend:reports.filter(r=>r.suggestion==='defend').length,
+   regroup:reports.filter(r=>r.suggestion==='regroup').length,advance:reports.filter(r=>r.suggestion==='advance').length}
+ };
+}
+function evaluateLeaderMemory(state,team,living,enemies,avgEnergy){
+ const snapshot=state.lastEvaluation;
+ if(snapshot&&clock-snapshot.time>=5.2){
+  const currentBalance=living.length-enemies.length;
+  const previousBalance=snapshot.friendly-snapshot.enemy;
+  const score=(currentBalance-previousBalance)*1.4+(avgEnergy-snapshot.energy)*.12;
+  const key=snapshot.combo;
+  let item=state.memory.find(m=>m.combo===key);
+  if(!item){item={combo:key,score:0,uses:0,successes:0};state.memory.push(item);}
+  item.score+=score;item.uses++;
+  if(score>0)item.successes++;
+  state.memory=state.memory.slice(-8);
+ }
+ state.lastEvaluation={time:clock,friendly:living.length,enemy:enemies.length,energy:avgEnergy,
+  combo:(state.strategies||[]).slice().sort().join('+')};
+}
+function bestRememberedCombo(state){
+ return (state.memory||[]).filter(m=>m.uses>=1).sort((a,b)=>b.score-a.score)[0]||null;
+}
+function setStrategies(state,next,decision,reason){
+ const cleaned=[...new Set(next)].filter(x=>strategyNames[x]);
+ if(!cleaned.some(x=>['advance','defend','regroup'].includes(x)))cleaned.unshift('advance');
+ const old=(state.strategies||[]).slice().sort().join(',');
+ const fresh=cleaned.slice().sort().join(',');
+ if(old!==fresh){
+  state.strategies=cleaned;
+  state.strategy=cleaned.includes('regroup')?'regroup':cleaned.includes('defend')?'defend':'advance';
+  state.decision=decision;
+  state.reason=reason;
+  state.lastEvaluation=null;
+ }
+}
+function updateLeaders(dt){
+ for(const team of ['blue','red']){
+  const state=leaders[team],intel=buildLeaderIntel(team);
+  const living=soldiers.filter(s=>s.active!==false&&s.team===team);
+  let leader=living.find(s=>s.id===state.id);
+  if(!leader){leader=living[0]||null;state.id=leader?leader.id:null;}
+  for(const s of living)s.leader=false;
+  if(leader)leader.leader=true;
+  if(!leader){state.strategy='defeated';state.strategies=[];continue;}
+
+  state.regroupCooldown=Math.max(0,(state.regroupCooldown||0)-dt);
+  state.timer-=dt;
+  if(state.strategy==='regroup'){
+   state.regroupElapsed=(state.regroupElapsed||0)+dt;
+   if(state.regroupElapsed>=2.5&&intel.count>=3&&intel.threatened>=Math.max(2,Math.ceil(intel.count*.45))&&intel.enemyContact>=2){
+    const keep=state.strategies.filter(x=>!['regroup','aggressive'].includes(x));
+    setStrategies(state,['defend','recover','protect',...keep],'Changed to defensive support','Reports show several nearby threats during regrouping.');
+    state.regroupElapsed=0;state.timer=5.5;continue;
+   }
+   const gathered=living.filter(s=>s===leader||dist(s,leader)<105).length;
+   const avgEnergy=living.reduce((sum,s)=>sum+s.energy,0)/living.length;
+   if((gathered>=Math.ceil(living.length*.75)&&avgEnergy>=48)||state.regroupElapsed>=7.5){
+    const enemies=soldiers.filter(s=>s.active!==false&&s.team!==team);
+    const enemyEnergy=enemies.length?enemies.reduce((sum,s)=>sum+s.energy,0)/enemies.length:0;
+    const ownScore=living.length*(.65+avgEnergy/250),enemyScore=enemies.length*(.65+enemyEnergy/250);
+    const next=ownScore>=enemyScore*.98?['advance','concentrate']:['defend','recover','protect'];
+    if(state.leaderType==='Aggressive'&&ownScore>=enemyScore*.85)next.push('aggressive');
+    if(state.leaderType==='Cautious')next.push('cautious');
+    setStrategies(state,next,'Regroup complete',ownScore>=enemyScore*.98?'Most of the team gathered and readiness improved.':'The team remains outmatched, so it will hold and recover.');
+    state.regroupElapsed=0;state.regroupCooldown=8;state.timer=5.5;
+   }
+   continue;
+  }
+  if(state.timer>0)continue;
+  state.timer=5.5;
+  const directAvg=living.reduce((sum,s)=>sum+s.energy,0)/living.length;
+  const avgEnergy=intel.count>=3?directAvg*.45+intel.averageEnergy*.55:directAvg;
+  const weakCount=Math.max(living.filter(s=>s.energy<38).length,intel.lowEnergy||0);
+  const enemies=soldiers.filter(s=>s.active!==false&&s.team!==team);
+  evaluateLeaderMemory(state,team,living,enemies,avgEnergy);
+  const suggestionCounts=intel.suggestions||{};
+  const leadingSuggestion=Object.entries(suggestionCounts).sort((a,b)=>b[1]-a[1])[0];
+  state.suggestionSummary=leadingSuggestion&&leadingSuggestion[1]>0?
+   `${leadingSuggestion[0]} (${leadingSuggestion[1]} reports)`:'No strong recommendation';
+  let nearest=Infinity;
+  for(const s of living)for(const e of enemies)nearest=Math.min(nearest,dist(s,e));
+  const threatened=intel.count>=3&&intel.threatened>=Math.max(2,Math.ceil(intel.count*.45))&&intel.enemyContact>=2;
+  const outnumbered=enemies.length>living.length*1.25;
+  const needsRecovery=avgEnergy<48||weakCount>=Math.max(2,Math.ceil(living.length*.3));
+  let next=[],decision='',reason='';
+  if((avgEnergy<31||weakCount>=Math.ceil(living.length*.48)||((suggestionCounts.regroup||0)>=Math.max(3,Math.ceil(intel.count*.4))&&state.regroupCooldown<=0))&&(state.regroupCooldown<=0||avgEnergy<22)){
+   next=['regroup','recover','protect'];
+   decision='Ordered a regroup';
+   reason='Team energy is low or many soldiers need recovery.';
+   state.regroupElapsed=0;
+  }else if(threatened||outnumbered||(nearest<92&&avgEnergy<60)||(suggestionCounts.defend||0)>=Math.max(3,Math.ceil(intel.count*.45))){
+   next=['defend','protect','concentrate'];
+   decision='Shifted to defence';
+   reason=threatened?'Reports show several nearby threats.':'The team needs a safer, more organised position.';
+   if(needsRecovery)next.push('recover');
+  }else if(needsRecovery||(suggestionCounts.recover||0)>=Math.max(3,Math.ceil(intel.count*.45))){
+   next=['defend','recover','protect'];
+   decision='Prioritised recovery';
+   reason='Team readiness is low, so the leader is reducing pressure.';
+  }else{
+   next=['advance','concentrate'];
+   decision='Resumed the advance';
+   reason='The team is ready to move and the immediate pressure is manageable.';
+  }
+  // Personality nudges the combination but never overrides urgent team conditions.
+  if(state.leaderType==='Aggressive'&&!next.includes('regroup')&&!threatened){
+   next=next.filter(x=>x!=='cautious');next.push('aggressive');
+   if(!next.includes('advance'))next.push('advance');
+  }else if(state.leaderType==='Defensive'&&!next.includes('regroup')){
+   next=next.filter(x=>x!=='aggressive');if(!next.includes('protect'))next.push('protect');
+  }else if(state.leaderType==='Cautious'&&!next.includes('regroup')){
+   next=next.filter(x=>x!=='aggressive');next.push('cautious');
+  }
+  // Leaders consult their own recent experience when the situation is not urgent.
+  if(!threatened&&!outnumbered&&avgEnergy>38){
+   const remembered=bestRememberedCombo(state);
+   if(remembered&&remembered.score>3&&remembered.combo){
+    const learned=remembered.combo.split('+').filter(x=>strategyNames[x]);
+    if(learned.length&&Math.random()<.22){
+     next=learned;decision='Reused a remembered strategy';
+     reason='A previous use of this combination was followed by improved team readiness.';
+    }
+   }
+  }
+  // Keep medics active when the team already has them and recovery is useful.
+  if(state.strategies.includes('medics')&&(needsRecovery||next.includes('recover')))next.push('medics');
+  // Defensive leaders occasionally keep a medic detail when the team has been configured for it.
+  if(state.strategies.includes('medics')&&next.includes('defend'))next.push('medics');
+  setStrategies(state,next,decision,reason);
+ }
+}
+function update(dt){
+ clock+=dt;
+ sendStatusReports(dt);
+ updateLeaders(dt);
+ for(const team of ['blue','red']){
+  if(teamIntel[team])teamIntel[team].time-=dt;
+  const requests=helpRequests[team];
+  for(const [id,r] of requests){r.time-=dt;if(r.time<=0)requests.delete(id);}
+  for(const ally of soldiers){
+   if(ally.active===false || ally.team!==team)continue;
+   let closestThreat=Infinity;
+   for(const enemy of soldiers){
+    if(enemy.active===false || enemy.team===team)continue;
+    closestThreat=Math.min(closestThreat,dist(ally,enemy));
+   }
+   const danger=Math.max(ally.energy<22?2:0,closestThreat<65?3:closestThreat<105?2:0);
+   const isDistressed=ally.energy<22 || (ally.energy<42 && closestThreat<105);
+   if(!isDistressed)continue;
+   // If more than two teammates are already close, no extra help is needed.
+   const nearbyAllies=soldiers.filter(other=>
+    other!==ally && other.active!==false && other.team===team && dist(ally,other)<150
+   ).length;
+   if(nearbyAllies>2){
+    const existing=requests.get(ally.id);
+    if(existing){
+     for(const helperId of existing.helpers){
+      const helper=soldiers.find(u=>u.id===helperId);
+      if(helper && helper.helpingAllyId===ally.id){
+       helper.helpingAllyId=null;helper.helpTime=0;helper.rescuing=false;
+      }
+     }
+     requests.delete(ally.id);
+    }
+    continue;
+   }
+   const needed=(ally.energy<12 || closestThreat<45)?3:(ally.energy<27 || closestThreat<78)?2:1;
+   let request=requests.get(ally.id);
+   if(!request){
+    request={allyId:ally.id,x:ally.x,y:ally.y,needed,helpers:[],time:3.5};
+    requests.set(ally.id,request);
+   }else{
+    request.x=ally.x;request.y=ally.y;request.needed=Math.max(request.needed,needed);request.time=3.5;
+   }
+  }
+ }
+ for(const s of soldiers){
+  if(s.active===false)continue;
+  s.think-=dt;s.cooldown-=dt;s.memoryTime=Math.max(0,s.memoryTime-dt);
+  s.helpTime=Math.max(0,s.helpTime-dt);
+  const teamState=leaders[s.team];
+  const activeSet=teamState.strategies||[teamState.strategy];
+  const regrouping=activeSet.includes('regroup');
+  s.isMedic=activeSet.includes('medics') && s.id%7<2;
+  let medicAlly=null;
+  if(s.isMedic){
+   let bestNeed=0;
+   for(const ally of soldiers){
+    if(ally===s||ally.active===false||ally.team!==s.team)continue;
+    const need=100-ally.energy,range=dist(s,ally);
+    if(need>18&&range<190&&need/(1+range*.018)>bestNeed){bestNeed=need/(1+range*.018);medicAlly=ally;}
+   }
+   if(medicAlly&&dist(s,medicAlly)<34){
+    medicAlly.energy=Math.min(100,medicAlly.energy+dt*8);
+   }
+  }
+  if(s.helpingAllyId!==null){
+   const ally=soldiers.find(u=>u.id===s.helpingAllyId);
+   const request=ally?helpRequests[s.team].get(ally.id):null;
+   if(!ally || ally.active===false || !request || (ally.energy>48 && nearestEnemy(ally)===null)){
+    if(request)request.helpers=request.helpers.filter(id=>id!==s.id);
+    s.helpingAllyId=null;s.helpTime=0;s.rescuing=false;
+   }else{
+    s.helpX=ally.x;s.helpY=ally.y;s.helpTime=3.5;s.rescuing=true;
+   }
+  }
+  if(s.think<=0){
+   const seen=(regrouping||s.isMedic)?null:nearestEnemy(s);
+   if(seen){
+    s.target=seen;s.memory={x:seen.x,y:seen.y};s.memoryTime=5.5;
+    teamIntel[s.team]={x:seen.x,y:seen.y,time:7.5};
+    // Send a local help signal: nearby allies learn the sighting.
+    for(const a of alliesNear(s,145)){
+     if(a.memoryTime<s.memoryTime*.7){a.memory={x:seen.x,y:seen.y};a.memoryTime=3.8;a.helpTime=2.5;}
+    }
+   }else if(s.target){
+    // Do not keep a live target lock after it leaves awareness range.
+    if(s.target.active===false || dist(s,s.target)>s.awareness)s.target=null;
+   }
+
+   // During a team regroup, soldiers do not take on new rescue assignments.
+   if(!regrouping) for(const team of ['blue','red']){
+    for(const [allyId,request] of helpRequests[team]){
+     request.helpers=request.helpers.filter(id=>{
+      const helper=soldiers.find(u=>u.id===id);
+      return helper && helper.active!==false && helper.helpingAllyId===allyId;
+     });
+     if(request.time<=0 || request.helpers.length>=request.needed)continue;
+     if(s.team!==team || s.id===allyId || s.helpingAllyId!==null)continue;
+     const ally=soldiers.find(u=>u.id===allyId);
+     if(!ally || ally.active===false || dist(s,ally)>255)continue;
+     // Claim immediately, so later soldiers see the reserved slot.
+     request.helpers.push(s.id);
+     s.helpingAllyId=allyId;s.helpX=ally.x;s.helpY=ally.y;
+     s.helpTime=3.5;s.rescuing=true;
+     break;
+    }
+   }
+   s.think=rand(.16,.28);
+  }
+  let ax=0,ay=0;
+  const target=(regrouping||s.isMedic)?null:(s.target&&s.target.active!==false?s.target:null);
+  const allies=alliesNear(s,100);
+  const activeStrategies=leaders[s.team].strategies||[];
+  const retreatLine=activeStrategies.includes('cautious')?personalityRetreatThreshold(s)+8:
+   activeStrategies.includes('aggressive')?Math.max(12,personalityRetreatThreshold(s)-5):personalityRetreatThreshold(s);
+  const low=s.energy<retreatLine&&s.bravery<.88;
+  if(regrouping){
+   // Regroup remains the goal, but soldiers do not ignore an immediate nearby threat.
+   s.target=null;
+   if(s.helpingAllyId!==null){
+    const request=helpRequests[s.team].get(s.helpingAllyId);
+    if(request)request.helpers=request.helpers.filter(id=>id!==s.id);
+   }
+   s.helpingAllyId=null;s.helpTime=0;s.rescuing=false;s.helpX=null;s.helpY=null;
+   const leader=soldiers.find(a=>a.id===leaders[s.team].id&&a.active!==false);
+   const threat=nearestEnemy(s);
+   const threatDistance=threat?dist(s,threat):Infinity;
+   if(threat && threatDistance<88){
+    const dx=threat.x-s.x,dy=threat.y-s.y,d=Math.hypot(dx,dy)||1;
+    if(s.energy<34){
+     // A tired soldier creates space from danger before trying to regroup again.
+     ax=-dx/d*1.15;ay=-dy/d*1.15;
+    }else if(threatDistance<38 && s.cooldown<=0){
+     // Briefly defend itself when an opponent gets right beside it.
+     threat.energy-=rand(4,6);s.energy=Math.min(100,s.energy+0.8);s.cooldown=rand(.75,1.1);
+     if(threat.energy<=0)threat.active=false;
+     if(leader&&leader!==s){const lx=leader.x-s.x,ly=leader.y-s.y,ld=Math.hypot(lx,ly)||1;ax+=lx/ld*.35;ay+=ly/ld*.35;}
+    }else{
+     // Keep some distance while edging toward the leader.
+     ax=-dx/d*.35;ay=-dy/d*.35;
+     if(leader&&leader!==s){const lx=leader.x-s.x,ly=leader.y-s.y,ld=Math.hypot(lx,ly)||1;ax+=lx/ld*.9;ay+=ly/ld*.9;}
+    }
+   }else if(leader&&leader!==s){
+    const dx=leader.x-s.x,dy=leader.y-s.y,d=Math.hypot(dx,dy)||1;
+    if(d>38){ax=dx/d*1.35;ay=dy/d*1.35;}
+   }
+  }else if(target){
+   teamIntel[s.team]={x:target.x,y:target.y,time:7.5};
+   const dx=target.x-s.x,dy=target.y-s.y,d=Math.hypot(dx,dy)||1;
+   if(low){ax=-dx/d;ay=-dy/d;}
+   else if(d>30){ax=dx/d;ay=dy/d;}
+   else if(s.cooldown<=0){
+    target.energy-=rand(5,8);
+    s.energy=Math.min(100,s.energy+1.2);
+    s.cooldown=rand(.62,1.05);
+    if(target.energy<=0)target.active=false;
+   }
+  }else{
+   // Medics move toward a teammate who needs recovery and avoid seeking engagements.
+   if(s.isMedic&&medicAlly){
+    const dx=medicAlly.x-s.x,dy=medicAlly.y-s.y,d=Math.hypot(dx,dy)||1;
+    if(d>25){ax=dx/d*1.05;ay=dy/d*1.05;}
+   }else if(s.helpTime>0 && s.helpX!==null && s.helpY!==null){
+    const dx=s.helpX-s.x,dy=s.helpY-s.y,d=Math.hypot(dx,dy)||1;
+    if(d>28){ax=dx/d*1.15;ay=dy/d*1.15;}
+   }else{
+   // Team-wide radio-style contact report: head toward the last reported fight.
+   const intel=teamIntel[s.team];
+   const report=intel&&intel.time>0?intel:null;
+   const remembered=s.memoryTime>0?s.memory:null;
+   const rally=report||remembered;
+   if(rally){
+    const dx=rally.x-s.x,dy=rally.y-s.y,d=Math.hypot(dx,dy)||1;
+    if(d>30){ax=dx/d*.9;ay=dy/d*.9;}
+   }else{
+    const dir=s.team==='blue'?1:-1;
+    ax=dir*.25+Math.sin(s.id*.8+clock)*.08;
+    ay=Math.cos(s.id+clock*.5)*.10;
+   }
+   }
+  }
+  // The leader sets a broad direction; each soldier still controls its own actions.
+  if(!regrouping && !target && s.helpingAllyId===null){
+   const plan=leaders[s.team].strategy;
+   if(plan==='regroup'){
+    const group=soldiers.filter(a=>a.active!==false && a.team===s.team);
+    if(group.length){
+     const cx=group.reduce((v,a)=>v+a.x,0)/group.length;
+     const cy=group.reduce((v,a)=>v+a.y,0)/group.length;
+     const dx=cx-s.x,dy=cy-s.y,d=Math.hypot(dx,dy)||1;
+     if(d>42){ax+=dx/d*1.25;ay+=dy/d*1.25;}
+    }
+   }else if(plan==='defend'){
+    const dir=s.team==='blue'?1:-1;
+    const friendlies=soldiers.filter(a=>a.active!==false && a.team===s.team);
+    const enemies=soldiers.filter(a=>a.active!==false && a.team!==s.team);
+    if(friendlies.length && enemies.length){
+     const fx=friendlies.reduce((v,a)=>v+a.x,0)/friendlies.length;
+     const fy=friendlies.reduce((v,a)=>v+a.y,0)/friendlies.length;
+     const ex=enemies.reduce((v,a)=>v+a.x,0)/enemies.length;
+     const ey=enemies.reduce((v,a)=>v+a.y,0)/enemies.length;
+     const midX=(fx+ex)*.5-dir*34,midY=(fy+ey)*.5;
+     const dx=midX-s.x,dy=midY-s.y,d=Math.hypot(dx,dy)||1;
+     if(d>58){ax+=dx/d*.7;ay+=dy/d*.7;}
+    }
+   }else if(plan==='advance'){
+    const enemies=soldiers.filter(a=>a.active!==false && a.team!==s.team);
+    if(enemies.length){
+     const ex=enemies.reduce((v,a)=>v+a.x,0)/enemies.length;
+     const ey=enemies.reduce((v,a)=>v+a.y,0)/enemies.length;
+     const dx=ex-s.x,dy=ey-s.y,d=Math.hypot(dx,dy)||1;
+     ax+=dx/d*.42;ay+=dy/d*.42;
+    }
+   }
+  }
+  // Supporting strategies operate alongside the main advance/defend/regroup order.
+  const combo=leaders[s.team].strategies||[];
+  if(!regrouping&&combo.includes('protect')){
+   const leader=soldiers.find(a=>a.id===leaders[s.team].id&&a.active!==false);
+   if(leader&&leader!==s&&dist(s,leader)>105){
+    const dx=leader.x-s.x,dy=leader.y-s.y,d=Math.hypot(dx,dy)||1;
+    ax+=dx/d*.38;ay+=dy/d*.38;
+   }
+  }
+  // Medics restore nearby teammates more quickly and stay out of target-seeking mode.
+  if(s.isMedic&&medicAlly&&dist(s,medicAlly)<34) s.energy=Math.min(100,s.energy+dt*.8);
+  // Stronger cohesion: isolated soldiers return toward the nearest teammate group.
+  if(!regrouping){
+  const allies=alliesNear(s,100);
+  if(s.personality==='independent'&&allies.length===0&&!s.isMedic&&!target){
+   const nearestAlly=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team)
+    .sort((a,b)=>dist(s,a)-dist(s,b))[0];
+   if(nearestAlly&&dist(s,nearestAlly)>125){
+    const ix=nearestAlly.x-s.x,iy=nearestAlly.y-s.y,id=Math.hypot(ix,iy)||1;
+    ax+=ix/id*.5;ay+=iy/id*.5;
+   }
+  }
+  if(allies.length){
+   let cx=0,cy=0;for(const a of allies){cx+=a.x;cy+=a.y;}cx/=allies.length;cy/=allies.length;
+   const dx=cx-s.x,dy=cy-s.y,d=Math.hypot(dx,dy);
+   if(d>55){const cohesion=(leaders[s.team].strategies||[]).includes('concentrate')?1.25*personalityCohesion(s):.95*personalityCohesion(s);ax+=dx/d*cohesion;ay+=dy/d*cohesion;}
+  }else{
+   // If completely isolated, seek the nearest living teammate anywhere on the field.
+   let mate=null,md=Infinity;
+   for(const a of soldiers)if(a!==s&&a.active!==false&&a.team===s.team){
+    const d=dist(s,a);if(d<md){md=d;mate=a;}
+   }
+   if(mate&&md>65){const dx=mate.x-s.x,dy=mate.y-s.y,cohesion=.9*personalityCohesion(s);ax+=dx/md*cohesion;ay+=dy/md*cohesion;}
+  }
+  // Keep a little personal space so units do not pile into one point.
+  for(const a of allies){
+   const dx=s.x-a.x,dy=s.y-a.y,d=Math.hypot(dx,dy);
+   if(d>0&&d<((leaders[s.team].strategies||[]).includes('spread')?34:20)){ax+=dx/d*((leaders[s.team].strategies||[]).includes('spread')?1.15:.8);ay+=dy/d*((leaders[s.team].strategies||[]).includes('spread')?1.15:.8);}
+  }
+  }
+  const mag=Math.hypot(ax,ay)||1;ax/=mag;ay/=mag;
+  const fatigueSpeed=Math.max(.68,1-(s.fatigue||0)*.0032);
+  const effectiveSpeed=s.speed*fatigueSpeed;
+  s.vx=s.vx*.82+ax*effectiveSpeed*.18;s.vy=s.vy*.82+ay*effectiveSpeed*.18;
+  s.x=Math.max(14,Math.min(W-14,s.x+s.vx*dt));
+  s.y=Math.max(14,Math.min(H-14,s.y+s.vy*dt));
+  const movement=Math.hypot(s.vx,s.vy);
+  const engaged=!!nearestEnemy(s)&&dist(s,nearestEnemy(s))<75;
+  if(movement>12)s.fatigue=Math.min(100,(s.fatigue||0)+dt*(engaged?2.0:1.15));
+  else s.fatigue=Math.max(0,(s.fatigue||0)-dt*(regrouping?4.2:2.8));
+  const recovery=(regrouping?3.2:((leaders[s.team].strategies||[]).includes('recover')?1.55:.5))*(1-(s.fatigue||0)*.004);
+  s.energy=Math.min(100,s.energy+dt*Math.max(.12,recovery));
+ }
+ shareSightings();
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ ctx.strokeStyle='rgba(180,205,235,.07)';
+ for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+ for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+ ctx.setLineDash([8,10]);ctx.strokeStyle='rgba(220,230,245,.2)';
+ ctx.beginPath();ctx.moveTo(W/2,18);ctx.lineTo(W/2,H-18);ctx.stroke();ctx.setLineDash([]);
+ for(const s of soldiers){
+  if(s.active===false)continue;
+  const color=s.team==='blue'?'#63a7ff':'#ff7777';
+  if(s.memoryTime>0&&s.memory){
+   ctx.beginPath();ctx.arc(s.memory.x,s.memory.y,8+Math.min(1,s.memoryTime/5)*5,0,Math.PI*2);
+   ctx.strokeStyle=s.team==='blue'?'rgba(99,167,255,.24)':'rgba(255,119,119,.24)';ctx.lineWidth=1.5;ctx.stroke();
+  }
+  if(s.target&&s.target.active!==false){
+   ctx.strokeStyle=s.team==='blue'?'rgba(90,160,255,.24)':'rgba(255,115,115,.24)';
+   ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.target.x,s.target.y);ctx.stroke();
+  }
+  if(s.leader){
+   ctx.beginPath();ctx.arc(s.x,s.y,14,0,Math.PI*2);
+   ctx.strokeStyle='#ffd166';ctx.lineWidth=2.5;ctx.stroke();
+   ctx.fillStyle='#ffd166';ctx.font='bold 12px system-ui';ctx.textAlign='center';
+   ctx.fillText('★',s.x,s.y-17);
+  }
+  if(s.rescuing && s.helpTime>0){
+   ctx.beginPath();ctx.arc(s.x,s.y,11,0,Math.PI*2);
+   ctx.strokeStyle='rgba(80,235,220,.9)';ctx.lineWidth=2;ctx.stroke();
+  }
+  ctx.fillStyle=color;ctx.beginPath();ctx.arc(s.x,s.y,7,0,Math.PI*2);ctx.fill();
+  if(s.isMedic){
+   ctx.save();ctx.translate(s.x+9,s.y-10);
+   ctx.strokeStyle='#fff';ctx.lineWidth=3.5;ctx.lineCap='round';
+   ctx.beginPath();ctx.moveTo(-4,0);ctx.lineTo(4,0);ctx.moveTo(0,-4);ctx.lineTo(0,4);ctx.stroke();
+   ctx.strokeStyle='#e53935';ctx.lineWidth=2;
+   ctx.beginPath();ctx.moveTo(-4,0);ctx.lineTo(4,0);ctx.moveTo(0,-4);ctx.lineTo(0,4);ctx.stroke();
+   ctx.restore();
+  }
+  ctx.strokeStyle='#101722';ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='#263448';ctx.fillRect(s.x-9,s.y-14,18,3);
+  ctx.fillStyle=s.energy>45?'#8ee0a0':'#ffd36e';ctx.fillRect(s.x-9,s.y-14,18*Math.max(0,s.energy)/100,3);
+  ctx.fillStyle='#263448';ctx.fillRect(s.x-9,s.y-10,18,2);
+  ctx.fillStyle='#f4a261';ctx.fillRect(s.x-9,s.y-10,18*Math.max(0,s.fatigue||0)/100,2);
+ }
+ const b=soldiers.filter(s=>s.active!==false&&s.team==='blue').length;
+ const r=soldiers.filter(s=>s.active!==false&&s.team==='red').length;
+ blueCount.textContent='Blue: '+b;redCount.textContent='Red: '+r;
+ bluePlan.textContent='Blue leader: '+leaders.blue.strategy[0].toUpperCase()+leaders.blue.strategy.slice(1);
+ redPlan.textContent='Red leader: '+leaders.red.strategy[0].toUpperCase()+leaders.red.strategy.slice(1);
+ for(const team of ['blue','red']){
+  const state=leaders[team],ui=leaderUI[team];
+  ui.type.textContent='Personality: '+state.leaderType;
+  ui.traits.textContent=leaderProfiles[state.leaderType]?.description||'Adapts to the situation.';
+  ui.strategies.textContent=(state.strategies||[]).map(x=>strategyNames[x]||x).join(' + ')||'None';
+  ui.decision.textContent=state.decision||'No change yet';
+  ui.reason.textContent=state.reason||'Evaluating the situation';
+  const topMemory=bestRememberedCombo(state);
+  ui.memory.textContent=topMemory?`${topMemory.combo.replaceAll('+',' + ')} (${topMemory.successes}/${topMemory.uses} positive)`:'Collecting experience';
+  ui.suggestions.textContent=state.suggestionSummary||'Waiting for reports';
+ }
+ const bi=buildLeaderIntel('blue'),ri=buildLeaderIntel('red');
+ blueIntelLabel.textContent=`Blue intel: ${bi.count} reports · avg energy ${Math.round(bi.averageEnergy)} · ${bi.threatened} threatened`;
+ redIntelLabel.textContent=`Red intel: ${ri.count} reports · avg energy ${Math.round(ri.averageEnergy)} · ${ri.threatened} threatened`;
+ status.textContent=b===0||r===0?(b===0?'Red':'Blue')+' team wins — restart to play again':running?'Battle running':'Paused';
+}
+function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
+document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
+document.getElementById('reset').onclick=reset;
+document.getElementById('add').onclick=()=>{
+ for(let i=0;i<5;i++){soldiers.push(makeSoldier('blue',rand(75,190),rand(55,H-55)));soldiers.push(makeSoldier('red',rand(W-190,W-75),rand(55,H-55)));}
+};
+reset();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
