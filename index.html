@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Individual Soldier AI — Version 5.0</title>
+<title>Individual Soldier AI — Version 6.0</title>
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif}
 body{margin:0;padding:12px;background:#101722;color:#eef3fb}
@@ -33,6 +33,12 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 .blue-card{border-left:3px solid #65a9ff}.red-card{border-left:3px solid #ff8585}
 .leader-card div{margin:4px 0}
 .footer-note{margin-top:10px}
+.training{margin:0;padding:9px;border:1px solid #52627a;border-radius:10px;background:#182638}
+.training h2{font-size:.9rem;margin:0 0 6px}
+.training-actions{display:flex;gap:6px;flex-wrap:wrap}
+.training-actions button{font-size:.78rem}
+.training-status{font-size:.76rem;color:#c5d1e0;margin-top:6px}
+.training-metrics{font-size:.75rem;color:#b8c5d6;margin-top:5px}
 @media(max-width:850px){
  body{padding:8px}.dashboard{grid-template-columns:1fr}.battle-panel{position:static;grid-row:1}
  .control-panel{grid-row:2}.order-grid{grid-template-columns:1fr 1fr}
@@ -43,7 +49,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <body>
 <main>
 <header class="topbar">
-<h1>Individual Soldier AI — V5.0</h1>
+<h1>Individual Soldier AI — V6.0</h1>
 <p>Starting orders, autonomous leaders, personalities, and medic support.</p>
 </header>
 <div class="dashboard">
@@ -80,6 +86,17 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
       </select>
     </label>
   </div>
+</section>
+<section class="training">
+  <h2>V6.0 — Leader AI Training Center</h2>
+  <p class="note">Train the leaders in separate practice scenarios. Training updates their decision model; live battles also provide feedback.</p>
+  <div class="training-actions">
+    <button id="trainAI">Train both leaders · 1,000 practice rounds</button>
+    <button id="trainBlue">Train Blue · 500 rounds</button>
+    <button id="trainRed">Train Red · 500 rounds</button>
+  </div>
+  <div id="trainingStatus" class="training-status">Learning models ready · no practice rounds completed yet.</div>
+  <div id="trainingMetrics" class="training-metrics">Blue: 0 practice rounds · Red: 0 practice rounds</div>
 </section>
 <section class="leader-grid">
   <article class="leader-card blue-card">
@@ -126,7 +143,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </div>
 </section>
 </div>
-<p class="note footer-note">Soldiers send periodic reports about energy, nearby threats, nearby teammates, and enemy sightings. Leaders use recent reports to guide their strategy. During regrouping, soldiers still respond to immediate danger instead of blindly running toward the leader. Soldier personalities and fatigue remain active. Leaders remember recent strategy outcomes, review soldier recommendations, and adapt their combinations. Soldier personalities influence initiative and cooperation; independent soldiers can make limited local decisions. Medics are marked with a small red plus. This is a rule-based simulation, not machine-learning training.</p>
+<p class="note footer-note">V6.0 introduces trainable leader decision models. Leaders practise in separate accelerated scenarios and also learn from outcomes during live battles. Existing soldier personalities, fatigue, reports, medic support, and team behaviours remain active.</p>
 </main>
 <script>
 (() => {
@@ -135,6 +152,12 @@ const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),status=document.getElementById('status');
 let soldiers=[],running=true,last=0,clock=0,nextId=1;
 const teamIntel={blue:null,red:null};
+const trainingStatus=document.getElementById('trainingStatus');
+const trainingMetrics=document.getElementById('trainingMetrics');
+const learningBrains={
+ blue:{actions:['advance','defend','recover','regroup'],weights:{advance:[0,0,0,0,0],defend:[0,0,0,0,0],recover:[0,0,0,0,0],regroup:[0,0,0,0,0]},rounds:0,liveUpdates:0,totalReward:0},
+ red:{actions:['advance','defend','recover','regroup'],weights:{advance:[0,0,0,0,0],defend:[0,0,0,0,0],recover:[0,0,0,0,0],regroup:[0,0,0,0,0]},rounds:0,liveUpdates:0,totalReward:0}
+};
 const helpRequests={blue:new Map(),red:new Map()};
 const leaders={
  blue:{id:null,strategy:'advance',strategies:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'},
@@ -304,6 +327,50 @@ function setStrategies(state,next,decision,reason){
   state.lastEvaluation=null;
  }
 }
+function learningFeatures(energy,ownCount,enemyCount,threatened,isolated){
+ const total=Math.max(1,ownCount+enemyCount);
+ return [1,(energy-50)/50,(ownCount-enemyCount)/total,threatened?1:0,Math.max(-1,Math.min(1,isolated/Math.max(1,ownCount)))];
+}
+function policyValue(brain,action,features){
+ return brain.weights[action].reduce((sum,w,i)=>sum+w*features[i],0);
+}
+function chooseLearnedAction(brain,features,explore=false){
+ if(explore&&Math.random()<.18)return brain.actions[Math.floor(Math.random()*brain.actions.length)];
+ return brain.actions.slice().sort((a,b)=>policyValue(brain,b,features)-policyValue(brain,a,features))[0];
+}
+function updateLearnedPolicy(brain,action,features,reward,live=false){
+ const prediction=policyValue(brain,action,features),error=Math.max(-2,Math.min(2,reward-prediction));
+ const rate=live?.012:.035;
+ brain.weights[action]=brain.weights[action].map((w,i)=>Math.max(-4,Math.min(4,w+rate*error*features[i])));
+ brain.rounds++;brain.totalReward+=reward;
+ if(live)brain.liveUpdates++;
+}
+function practiceReward(action,energy,advantage,threat,isolation){
+ const noise=rand(-.12,.12);
+ if(action==='advance')return .48*advantage+.25*energy-.42*threat+.08*(1-isolation)+noise;
+ if(action==='defend')return .38*threat-.22*advantage+.12*energy+.08*isolation+noise;
+ if(action==='recover')return .72*(1-energy)+.12*threat-.12*advantage+noise;
+ return .42*(1-energy)+.28*isolation+.2*threat-.1*advantage+noise;
+}
+function trainLeader(team,episodes){
+ const brain=learningBrains[team];
+ for(let i=0;i<episodes;i++){
+  const energy=rand(0,1),advantage=rand(-1,1),threat=rand(0,1),isolation=rand(0,1);
+  const features=[1,(energy-.5)*2,advantage,threat,(isolation-.5)*2];
+  const action=chooseLearnedAction(brain,features,true);
+  updateLearnedPolicy(brain,action,features,practiceReward(action,energy,advantage,threat,isolation),false);
+ }
+}
+function refreshTrainingUI(){
+ for(const team of ['blue','red']){
+  const b=learningBrains[team];
+  const label=team==='blue'?'Blue':'Red';
+  const accuracy=b.rounds?Math.round((b.totalReward/b.rounds+1)*50):0;
+  if(team==='blue')var blueMetric=`${label}: ${b.rounds} practice rounds · ${b.liveUpdates} live updates · reward index ${accuracy}`;
+  else var redMetric=`${label}: ${b.rounds} practice rounds · ${b.liveUpdates} live updates · reward index ${accuracy}`;
+ }
+ trainingMetrics.textContent=blueMetric+' | '+redMetric;
+}
 function updateLeaders(dt){
  for(const team of ['blue','red']){
   const state=leaders[team],intel=buildLeaderIntel(team);
@@ -344,6 +411,15 @@ function updateLeaders(dt){
   const weakCount=Math.max(living.filter(s=>s.energy<38).length,intel.lowEnergy||0);
   const enemies=soldiers.filter(s=>s.active!==false&&s.team!==team);
   evaluateLeaderMemory(state,team,living,enemies,avgEnergy);
+  if(state.learningPending&&clock-state.learningPending.time>=5.2){
+   const before=state.learningPending;
+   const balanceChange=(living.length-enemies.length)-(before.friendly-before.enemy);
+   const energyChange=avgEnergy-before.energy;
+   const reward=Math.max(-1.5,Math.min(1.5,balanceChange*.12+energyChange*.018));
+   updateLearnedPolicy(learningBrains[team],before.action,before.features,reward,true);
+   state.learningPending=null;
+   refreshTrainingUI();
+  }
   const suggestionCounts=intel.suggestions||{};
   const leadingSuggestion=Object.entries(suggestionCounts).sort((a,b)=>b[1]-a[1])[0];
   state.suggestionSummary=leadingSuggestion&&leadingSuggestion[1]>0?
@@ -372,6 +448,20 @@ function updateLeaders(dt){
    next=['advance','concentrate'];
    decision='Resumed the advance';
    reason='The team is ready to move and the immediate pressure is manageable.';
+  }
+  // The learned policy chooses among broad strategies when the situation is not urgent.
+  const isolatedCount=intel.isolated||0;
+  const features=learningFeatures(avgEnergy,living.length,enemies.length,threatened,isolatedCount);
+  if(!threatened&&!outnumbered&&avgEnergy>34){
+   const learnedAction=chooseLearnedAction(learningBrains[team],features,false);
+   if(learnedAction==='advance')next=['advance','concentrate'];
+   else if(learnedAction==='defend')next=['defend','protect','concentrate'];
+   else if(learnedAction==='recover')next=['defend','recover','protect'];
+   else next=['regroup','recover','protect'];
+   decision='Learning AI chose '+learnedAction;
+   reason='The trainable decision model selected this strategy from current team conditions.';
+   if(learnedAction==='regroup')state.regroupElapsed=0;
+   state.learningPending={time:clock,action:learnedAction,features,friendly:living.length,enemy:enemies.length,energy:avgEnergy};
   }
   // Personality nudges the combination but never overrides urgent team conditions.
   if(state.leaderType==='Aggressive'&&!next.includes('regroup')&&!threatened){
@@ -740,6 +830,19 @@ document.getElementById('reset').onclick=reset;
 document.getElementById('add').onclick=()=>{
  for(let i=0;i<5;i++){soldiers.push(makeSoldier('blue',rand(75,190),rand(55,H-55)));soldiers.push(makeSoldier('red',rand(W-190,W-75),rand(55,H-55)));}
 };
+document.getElementById('trainAI').onclick=()=>{
+ trainLeader('blue',500);trainLeader('red',500);refreshTrainingUI();
+ trainingStatus.textContent='Completed 1,000 accelerated practice rounds. Both leaders updated their decision models.';
+};
+document.getElementById('trainBlue').onclick=()=>{
+ trainLeader('blue',500);refreshTrainingUI();
+ trainingStatus.textContent='Blue completed 500 accelerated practice rounds.';
+};
+document.getElementById('trainRed').onclick=()=>{
+ trainLeader('red',500);refreshTrainingUI();
+ trainingStatus.textContent='Red completed 500 accelerated practice rounds.';
+};
+refreshTrainingUI();
 reset();requestAnimationFrame(loop);
 })();
 </script>
