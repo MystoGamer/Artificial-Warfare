@@ -20,6 +20,7 @@ button:hover{background:#2a3b51}
 .stats{display:flex;gap:6px 12px;flex-wrap:wrap;margin:2px 0;font-size:.82rem}
 .blue{color:#65a9ff}.red{color:#ff8585}
 canvas{width:100%;height:auto;display:block;border:1px solid #34445a;border-radius:10px;background:#172334}
+.zoom-controls{display:flex;gap:6px;justify-content:center;margin-top:7px}.zoom-controls button{width:36px;height:32px;padding:0;font-size:1rem}.zoom-controls button:last-child{width:auto;padding:0 10px;font-size:.78rem}
 .note{font-size:.78rem}
 .legend{display:flex;gap:5px 12px;flex-wrap:wrap;color:#c5d1e0;font-size:.75rem;margin-top:7px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
@@ -100,7 +101,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </section>
 <section class="war-panel">
   <h2>V7.0 — Continuous War</h2>
-  <p class="note">One continuous 10 × 5 map with 50 connected sections, multiple simultaneous fronts, and soldiers who can move between adjacent sections. Use the mouse wheel to zoom and drag to move the camera; all territories remain visible and active.</p>
+  <p class="note">One continuous 10 × 5 map with 50 connected sections, multiple simultaneous fronts, and soldiers who can move between adjacent sections. Use the + and − buttons to zoom, or drag the map to move the camera; all territories remain visible and active.</p>
   <div class="war-actions"><button id="startWar">Start / restart war</button><button id="pauseWar">Pause war</button></div>
   <div id="warMap" class="war-map"></div>
   <div id="warStatus" class="war-status">No active war. Start a new campaign to begin.</div>
@@ -140,6 +141,11 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </aside>
 <section class="battle-panel">
 <canvas id="field" width="960" height="560"></canvas>
+<div class="zoom-controls" aria-label="Battlefield zoom controls">
+  <button id="zoomIn" type="button" aria-label="Zoom in">+</button>
+  <button id="zoomOut" type="button" aria-label="Zoom out">−</button>
+  <button id="zoomReset" type="button">Overview</button>
+</div>
 <div class="legend">
 <span><i class="dot" style="background:#63a7ff"></i>Blue team</span>
 <span><i class="dot" style="background:#ff7777"></i>Red team</span>
@@ -922,6 +928,15 @@ canvas.style.cursor='grab';
 canvas.addEventListener('pointerdown',event=>{if(!war.active)return;cameraDragging=true;cameraMoved=false;cameraPointer={x:event.clientX,y:event.clientY};canvas.setPointerCapture(event.pointerId);canvas.style.cursor='grabbing';});
 canvas.addEventListener('pointermove',event=>{if(!cameraDragging||!cameraPointer)return;const dx=event.clientX-cameraPointer.x,dy=event.clientY-cameraPointer.y;if(Math.abs(dx)+Math.abs(dy)>2)cameraMoved=true;cameraX-=dx/(canvas.getBoundingClientRect().width/W)/cameraZoom;cameraY-=dy/(canvas.getBoundingClientRect().width/W)/cameraZoom;cameraPointer={x:event.clientX,y:event.clientY};});
 function stopCameraDrag(){cameraDragging=false;cameraPointer=null;canvas.style.cursor='grab';}
+function setCameraZoom(nextZoom){
+ const centerX=cameraX,centerY=cameraY;
+ cameraZoom=Math.max(1,Math.min(5.5,nextZoom));
+ cameraX=centerX;cameraY=centerY;
+}
+document.getElementById('zoomIn').onclick=()=>{if(war.active)setCameraZoom(cameraZoom*1.25);};
+document.getElementById('zoomOut').onclick=()=>{if(war.active)setCameraZoom(cameraZoom/1.25);};
+document.getElementById('zoomReset').onclick=()=>{if(war.active){cameraZoom=1;cameraX=W/2;cameraY=H/2;}};
+
 canvas.addEventListener('pointerup',stopCameraDrag);canvas.addEventListener('pointercancel',stopCameraDrag);
 canvas.addEventListener('wheel',event=>{if(!war.active)return;event.preventDefault();const rect=canvas.getBoundingClientRect(),mx=(event.clientX-rect.left)*W/rect.width,my=(event.clientY-rect.top)*H/rect.height;const before=cameraZoom,after=Math.max(1,Math.min(5.5,before*Math.exp(-event.deltaY*.001)));const wx=(mx-W/2)/before+cameraX,wy=(my-H/2)/before+cameraY;cameraZoom=after;cameraX=wx-(mx-W/2)/after;cameraY=wy-(my-H/2)/after;},{passive:false});
 document.getElementById('startWar').addEventListener('click',()=>{cameraZoom=1;cameraX=W/2;cameraY=H/2;});
