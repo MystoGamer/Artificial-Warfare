@@ -854,7 +854,7 @@ function draw(){
   if(s.active===false)continue;
   if(war.active&&selectedTerritory>=0&&cellAt(s.x,s.y)!==selectedTerritory)continue;
   ctx.save();
-  if(war.active&&selectedTerritory<0){ctx.translate(s.x,s.y);ctx.scale(.38,.38);ctx.translate(-s.x,-s.y);}
+  if(war.active){ctx.translate(s.x,s.y);ctx.scale(selectedTerritory>=0?.25:.38,selectedTerritory>=0?.25:.38);ctx.translate(-s.x,-s.y);}
   const color=s.team==='blue'?'#63a7ff':'#ff7777';
   if(s.memoryTime>0&&s.memory){
    ctx.beginPath();ctx.arc(s.memory.x,s.memory.y,8+Math.min(1,s.memoryTime/5)*5,0,Math.PI*2);
