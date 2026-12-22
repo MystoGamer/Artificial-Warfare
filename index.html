@@ -915,7 +915,7 @@ document.getElementById('startWar').onclick=startWar;
 canvas.addEventListener('click',event=>{if(!war.active)return;const r=canvas.getBoundingClientRect(),x=(event.clientX-r.left)*W/r.width,y=(event.clientY-r.top)*H/r.height;if(selectedTerritory>=0)selectedTerritory=-1;else selectedTerritory=cellAt(x,y);renderWarMap();});
 document.getElementById('pauseWar').onclick=()=>{if(!war.active)return;running=!running;document.getElementById('pauseWar').textContent=running?'Pause war':'Resume war';document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('add').onclick=()=>{
- for(let i=0;i<5;i++){soldiers.push(makeSoldier('blue',rand(75,190),rand(55,H-55)));soldiers.push(makeSoldier('red',rand(W-190,W-75),rand(55,H-55)));}
+ for(let i=0;i<5;i++){if(war.active){for(const team of ['blue','red']){const p=teamHQPoint(team);soldiers.push(makeSoldier(team,rand(p.x-CELL_W*.28,p.x+CELL_W*.28),rand(p.y-CELL_H*.28,p.y+CELL_H*.28)));}}else{soldiers.push(makeSoldier('blue',rand(75,190),rand(55,H-55)));soldiers.push(makeSoldier('red',rand(W-190,W-75),rand(55,H-55)));}}
 };
 document.getElementById('trainAI').onclick=()=>{
  trainLeader('blue',500);trainLeader('red',500);refreshTrainingUI();
