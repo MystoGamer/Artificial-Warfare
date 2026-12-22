@@ -815,7 +815,8 @@ function update(dt){
   }
   const mag=Math.hypot(ax,ay)||1;ax/=mag;ay/=mag;
   const fatigueSpeed=Math.max(.68,1-(s.fatigue||0)*.0032);
-  const effectiveSpeed=s.speed*fatigueSpeed;
+  const warSpeedFactor=war.active?.48:1;
+  const effectiveSpeed=s.speed*fatigueSpeed*warSpeedFactor;
   s.vx=s.vx*.82+ax*effectiveSpeed*.18;s.vy=s.vy*.82+ay*effectiveSpeed*.18;
   let nx=Math.max(14,Math.min(W-14,s.x+s.vx*dt)),ny=war.active?Math.max(MAP_OFFSET_Y+14,Math.min(MAP_OFFSET_Y+MAP_ROWS*CELL_H-14,s.y+s.vy*dt)):Math.max(14,Math.min(H-14,s.y+s.vy*dt));
   if(war.active&&!war.over){const from=cellAt(s.x,s.y),to=cellAt(nx,ny);if(to!==from&&!canEnterCell(s.team,from,to)){const xc=cellAt(nx,s.y),yc=cellAt(s.x,ny);if(xc!==from&&canEnterCell(s.team,from,xc))ny=s.y;else if(yc!==from&&canEnterCell(s.team,from,yc))nx=s.x;else{nx=s.x;ny=s.y;}}}
@@ -853,7 +854,7 @@ function draw(){
   if(s.active===false)continue;
   if(war.active&&selectedTerritory>=0&&cellAt(s.x,s.y)!==selectedTerritory)continue;
   ctx.save();
-  if(war.active&&selectedTerritory<0){ctx.translate(s.x,s.y);ctx.scale(.55,.55);ctx.translate(-s.x,-s.y);}
+  if(war.active&&selectedTerritory<0){ctx.translate(s.x,s.y);ctx.scale(.38,.38);ctx.translate(-s.x,-s.y);}
   const color=s.team==='blue'?'#63a7ff':'#ff7777';
   if(s.memoryTime>0&&s.memory){
    ctx.beginPath();ctx.arc(s.memory.x,s.memory.y,8+Math.min(1,s.memoryTime/5)*5,0,Math.PI*2);
