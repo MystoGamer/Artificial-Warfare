@@ -825,7 +825,7 @@ function update(dt){
   }
   const mag=Math.hypot(ax,ay)||1;ax/=mag;ay/=mag;
   const fatigueSpeed=Math.max(.68,1-(s.fatigue||0)*.0032);
-  const warSpeedFactor=war.active?.15:1;
+  const warSpeedFactor=war.active?.25:1;
   const effectiveSpeed=s.speed*fatigueSpeed*warSpeedFactor;
   s.vx=s.vx*.82+ax*effectiveSpeed*.18;s.vy=s.vy*.82+ay*effectiveSpeed*.18;
   let nx=Math.max(14,Math.min(W-14,s.x+s.vx*dt)),ny=war.active?Math.max(MAP_OFFSET_Y+14,Math.min(MAP_OFFSET_Y+MAP_ROWS*CELL_H-14,s.y+s.vy*dt)):Math.max(14,Math.min(H-14,s.y+s.vy*dt));
