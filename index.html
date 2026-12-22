@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Individual Soldier AI — Version 6.0</title>
+<title>Individual Soldier AI — Version 7.0 Continuous War</title>
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif}
 body{margin:0;padding:12px;background:#101722;color:#eef3fb}
@@ -39,7 +39,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 .training-actions button{font-size:.78rem}
 .training-status{font-size:.76rem;color:#c5d1e0;margin-top:6px}
 .training-metrics{font-size:.75rem;color:#b8c5d6;margin-top:5px}
-.war-panel{margin:0 0 8px;padding:9px;border:1px solid #52627a;border-radius:10px;background:#182638}.war-panel h2{font-size:.9rem;margin:0 0 6px}.war-actions{display:flex;gap:6px;flex-wrap:wrap}.war-map{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-top:8px}.territory{padding:6px 3px;text-align:center;border:1px solid #43536a;border-radius:7px;background:#101925;font-size:.68rem;min-width:0}.territory strong{display:block;font-size:.7rem}.territory.blue-owned{background:#16375b;border-color:#397fc2}.territory.red-owned{background:#542727;border-color:#bd5555}.territory.neutral{background:#293343}.territory.front{outline:2px solid #ffd166}.war-status{font-size:.76rem;color:#c5d1e0;margin-top:6px}.war-log{font-size:.72rem;color:#b8c5d6;margin-top:5px;max-height:54px;overflow:auto}@media(max-width:850px){
+.war-panel{margin:0 0 8px;padding:9px;border:1px solid #52627a;border-radius:10px;background:#182638}.war-panel h2{font-size:.9rem;margin:0 0 6px}.war-actions{display:flex;gap:6px;flex-wrap:wrap}.war-map{display:none}.territory{padding:6px 3px;text-align:center;border:1px solid #43536a;border-radius:7px;background:#101925;font-size:.68rem;min-width:0}.territory strong{display:block;font-size:.7rem}.territory.blue-owned{background:#16375b;border-color:#397fc2}.territory.red-owned{background:#542727;border-color:#bd5555}.territory.neutral{background:#293343}.territory.front{outline:2px solid #ffd166}.war-status{font-size:.76rem;color:#c5d1e0;margin-top:6px}.war-log{font-size:.72rem;color:#b8c5d6;margin-top:5px;max-height:54px;overflow:auto}@media(max-width:850px){
  body{padding:8px}.dashboard{grid-template-columns:1fr}.battle-panel{position:static;grid-row:1}
  .control-panel{grid-row:2}.order-grid{grid-template-columns:1fr 1fr}
 }
@@ -49,7 +49,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <body>
 <main>
 <header class="topbar">
-<h1>Individual Soldier AI — V6.0</h1>
+<h1>Individual Soldier AI — V7.0 Continuous War</h1>
 <p>Starting orders, autonomous leaders, personalities, and medic support.</p>
 </header>
 <div class="dashboard">
@@ -100,7 +100,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </section>
 <section class="war-panel">
   <h2>V7.0 — Continuous War</h2>
-  <p class="note">A persistent campaign with capturable territories, reinforcement routes, and headquarters recovery. V6.0 training models remain in use.</p>
+  <p class="note">One continuous battlefield. Territory borders, the moving front, both headquarters, and every soldier share this same map. Surviving soldiers stay where they are when a territory changes hands.</p>
   <div class="war-actions"><button id="startWar">Start / restart war</button><button id="pauseWar">Pause war</button></div>
   <div id="warMap" class="war-map"></div>
   <div id="warStatus" class="war-status">No active war. Start a new campaign to begin.</div>
@@ -151,7 +151,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </div>
 </section>
 </div>
-<p class="note footer-note">V7.0 adds a Continuous War campaign with persistent surviving soldiers, territory occupation, territory-scaled reinforcement waves, two-territory-back reinforcement origins when available, and headquarters retreat/recovery. V6.0 leader training remains available and its learned models are reused.</p>
+<p class="note footer-note">V7.0: one persistent map with seven connected territories, visible ownership zones, a highlighted active front, permanent headquarters, automatic reinforcements, and HQ recovery. V6.0 leader training remains available.</p>
 </main>
 <script>
 (() => {
@@ -550,7 +550,7 @@ function renderWarMap(){
   return `<div class="territory ${owner}-owned${owner==='neutral'?' neutral':''}${front}"><strong>${name}</strong>${label}${front?' · FRONT':''}</div>`;
  }).join('');
  const blue=ownedCount('blue'),red=ownedCount('red');
- warStatus.textContent=war.over?`WAR OVER — ${war.winner.toUpperCase()} wins after ${war.battles} battles.`:war.active?`Battle ${war.battles+1} · Front: ${territoryNames[war.battleTerritory]} · Blue territories: ${blue} · Red territories: ${red}`:'No active war. Start a new campaign to begin.';
+ warStatus.textContent=war.over?`WAR OVER — ${war.winner.toUpperCase()} wins after ${war.battles} battles.`:war.active?`Battle ${war.battles+1} · Active region: ${territoryNames[war.battleTerritory]} · Blue controls ${blue}/7 · Red controls ${red}/7 · One shared battlefield`:'No active war. Start a new campaign to begin.';
  warLog.textContent=war.log;
 }
 function updateWar(dt){
@@ -561,8 +561,6 @@ function updateWar(dt){
   if(war.battleTimer<=0){
    const blue=soldiers.filter(s=>s.active!==false&&s.team==='blue');
    const red=soldiers.filter(s=>s.active!==false&&s.team==='red');
-   for(const s of blue){s.x=rand(75,210);s.y=rand(65,H-65);s.vx=0;s.vy=0;}
-   for(const s of red){s.x=rand(W-210,W-75);s.y=rand(65,H-65);s.vx=0;s.vy=0;}
    for(const team of ['blue','red']){
     const count=soldiers.filter(s=>s.active!==false&&s.team===team).length;
     if(count<4&&ownedCount(team)>0){const amount=Math.max(4-count,2);const loc=addReinforcements(team,amount);war.log+=` ${team.toUpperCase()} rebuilt ${amount} soldiers from ${territoryNames[loc]}.`;}
@@ -878,6 +876,28 @@ function update(dt){
 }
 function draw(){
  ctx.clearRect(0,0,W,H);
+ if(war.active&&war.territories.length){
+  const tw=W/war.territories.length;
+  for(let i=0;i<war.territories.length;i++){
+   const owner=war.territories[i],x=i*tw;
+   ctx.fillStyle=owner==='blue'?'rgba(65,145,235,.16)':owner==='red'?'rgba(225,75,75,.16)':'rgba(175,190,210,.07)';
+   ctx.fillRect(x,0,tw,H);
+   if(i===war.battleTerritory&&!war.over){
+    ctx.fillStyle='rgba(255,209,102,.12)';ctx.fillRect(x,0,tw,H);
+    ctx.strokeStyle='rgba(255,209,102,.95)';ctx.lineWidth=3;ctx.setLineDash([10,7]);
+    ctx.strokeRect(x+2,2,tw-4,H-4);ctx.setLineDash([]);
+   }
+   ctx.fillStyle='rgba(235,242,250,.72)';ctx.font='bold 13px system-ui';ctx.textAlign='center';
+   ctx.fillText(territoryNames[i],x+tw/2,24);
+   if(i>0){ctx.strokeStyle='rgba(205,220,240,.3)';ctx.lineWidth=1.5;ctx.setLineDash([5,7]);ctx.beginPath();ctx.moveTo(x,38);ctx.lineTo(x,H-12);ctx.stroke();ctx.setLineDash([]);}
+  }
+  for(const [team,x] of [['blue',tw*.5],['red',W-tw*.5]]){
+   ctx.fillStyle=team==='blue'?'rgba(70,155,255,.28)':'rgba(255,100,100,.26)';
+   ctx.strokeStyle=team==='blue'?'#65a9ff':'#ff8585';ctx.lineWidth=2;
+   ctx.fillRect(x-34,H/2-29,68,58);ctx.strokeRect(x-34,H/2-29,68,58);
+   ctx.fillStyle='#f4f7fb';ctx.font='bold 12px system-ui';ctx.textAlign='center';ctx.fillText(team==='blue'?'BLUE HQ':'RED HQ',x,H/2+4);
+  }
+ }
  ctx.strokeStyle='rgba(180,205,235,.07)';
  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
