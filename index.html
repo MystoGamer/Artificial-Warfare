@@ -159,15 +159,15 @@ const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),status=document.getElementById('status');
 let soldiers=[],running=true,last=0,clock=0,nextId=1;
-const MAP_COLS=10,MAP_ROWS=5,CELL_W=W/MAP_COLS,CELL_H=H/MAP_ROWS;
+const MAP_COLS=10,MAP_ROWS=5,CELL_W=W/MAP_COLS,CELL_H=CELL_W,MAP_OFFSET_Y=(H-MAP_ROWS*CELL_H)/2;
 const territoryNames=Array.from({length:50},(_,i)=>'Section '+(i+1));
 let selectedTerritory=-1;
 let war={active:false,over:false,territories:[],reinforcementTimer:18,mapTimer:0,battles:0,log:'No active war.'};
-const cellAt=(x,y)=>Math.max(0,Math.min(4,Math.floor(y/CELL_H)))*10+Math.max(0,Math.min(9,Math.floor(x/CELL_W)));
+const cellAt=(x,y)=>Math.max(0,Math.min(4,Math.floor((y-MAP_OFFSET_Y)/CELL_H)))*10+Math.max(0,Math.min(9,Math.floor(x/CELL_W)));
 const cellXY=i=>({col:i%10,row:Math.floor(i/10)});
 const adjacentCells=i=>{const {col,row}=cellXY(i),a=[];if(col>0)a.push(i-1);if(col<9)a.push(i+1);if(row>0)a.push(i-10);if(row<4)a.push(i+10);return a;};
 const teamHQCell=team=>team==='blue'?11:38;
-const teamHQPoint=team=>{const p=cellXY(teamHQCell(team));return{x:(p.col+.5)*CELL_W,y:(p.row+.5)*CELL_H};};
+const teamHQPoint=team=>{const p=cellXY(teamHQCell(team));return{x:(p.col+.5)*CELL_W,y:MAP_OFFSET_Y+(p.row+.5)*CELL_H};};
 function canEnterCell(team,from,to){if(to===from)return true;if(!adjacentCells(from).includes(to))return false;if(war.territories[to]===team)return true;return adjacentCells(to).some(i=>war.territories[i]===team);}
 function captureOpenSections(){
  let changed=false;
@@ -248,7 +248,7 @@ function reset(){
    decision:'Starting orders',reason:'Opening combination selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'};
  }
  for(let i=0;i<14;i++){
-  if(war.active){const bc=[0,1,2,10,11,12,20,21,22][i%9],rc=[27,28,29,37,38,39,47,48,49][i%9],bp=cellXY(bc),rp=cellXY(rc);soldiers.push(makeSoldier('blue',rand(bp.col*CELL_W+14,(bp.col+1)*CELL_W-14),rand(bp.row*CELL_H+14,(bp.row+1)*CELL_H-14)));soldiers.push(makeSoldier('red',rand(rp.col*CELL_W+14,(rp.col+1)*CELL_W-14),rand(rp.row*CELL_H+14,(rp.row+1)*CELL_H-14)));}else{soldiers.push(makeSoldier('blue',rand(75,210),rand(65,H-65)));soldiers.push(makeSoldier('red',rand(W-210,W-75),rand(65,H-65)));}}
+  if(war.active){const bc=[0,1,2,10,11,12,20,21,22][i%9],rc=[27,28,29,37,38,39,47,48,49][i%9],bp=cellXY(bc),rp=cellXY(rc);soldiers.push(makeSoldier('blue',rand(bp.col*CELL_W+14,(bp.col+1)*CELL_W-14),rand(MAP_OFFSET_Y+bp.row*CELL_H+14,MAP_OFFSET_Y+(bp.row+1)*CELL_H-14)));soldiers.push(makeSoldier('red',rand(rp.col*CELL_W+14,(rp.col+1)*CELL_W-14),rand(MAP_OFFSET_Y+rp.row*CELL_H+14,MAP_OFFSET_Y+(rp.row+1)*CELL_H-14)));}else{soldiers.push(makeSoldier('blue',rand(75,210),rand(65,H-65)));soldiers.push(makeSoldier('red',rand(W-210,W-75),rand(65,H-65)));}}
 
  // Give the leaders distinct but readable strategic personalities.
  const types=['Aggressive','Defensive','Balanced','Cautious'];
@@ -539,7 +539,7 @@ function findReinforcementTerritory(team){
  const owned=war.territories.map((o,i)=>o===team?i:-1).filter(i=>i>=0);
  if(fronts.length){const candidates=owned.map(i=>({i,d:Math.min(...fronts.map(b=>{const a=cellXY(i),z=cellXY(b);return Math.abs(a.col-z.col)+Math.abs(a.row-z.row);}))})).filter(x=>x.d>=2).sort((a,b)=>a.d-b.d);if(candidates.length)return candidates[0].i;}return team==='blue'?11:38;
 }
-function addReinforcements(team,amount){const i=findReinforcementTerritory(team),p=cellXY(i);for(let n=0;n<amount;n++)soldiers.push(makeSoldier(team,rand(p.col*CELL_W+16,(p.col+1)*CELL_W-16),rand(p.row*CELL_H+16,(p.row+1)*CELL_H-16)));return i;}
+function addReinforcements(team,amount){const i=findReinforcementTerritory(team),p=cellXY(i);for(let n=0;n<amount;n++)soldiers.push(makeSoldier(team,rand(p.col*CELL_W+16,(p.col+1)*CELL_W-16),rand(MAP_OFFSET_Y+p.row*CELL_H+16,MAP_OFFSET_Y+(p.row+1)*CELL_H-16)));return i;}
 function renderWarMap(){
  const blue=ownedCount('blue'),red=ownedCount('red');let active=0;for(let i=0;i<50;i++){const p=soldiers.filter(s=>s.active!==false&&cellAt(s.x,s.y)===i);if(p.some(s=>s.team==='blue')&&p.some(s=>s.team==='red'))active++;}
  warStatus.textContent=war.over?`WAR OVER — ${war.winner.toUpperCase()} wins after ${war.battles} section captures.`:war.active?`50 sections · Blue owns ${blue}/50 · Red owns ${red}/50 · ${active} active battle(s) · Click a section to zoom`:'No active war. Start a new campaign to begin.';warLog.textContent=war.log;
@@ -817,7 +817,7 @@ function update(dt){
   const fatigueSpeed=Math.max(.68,1-(s.fatigue||0)*.0032);
   const effectiveSpeed=s.speed*fatigueSpeed;
   s.vx=s.vx*.82+ax*effectiveSpeed*.18;s.vy=s.vy*.82+ay*effectiveSpeed*.18;
-  let nx=Math.max(14,Math.min(W-14,s.x+s.vx*dt)),ny=Math.max(14,Math.min(H-14,s.y+s.vy*dt));
+  let nx=Math.max(14,Math.min(W-14,s.x+s.vx*dt)),ny=war.active?Math.max(MAP_OFFSET_Y+14,Math.min(MAP_OFFSET_Y+MAP_ROWS*CELL_H-14,s.y+s.vy*dt)):Math.max(14,Math.min(H-14,s.y+s.vy*dt));
   if(war.active&&!war.over){const from=cellAt(s.x,s.y),to=cellAt(nx,ny);if(to!==from&&!canEnterCell(s.team,from,to)){const xc=cellAt(nx,s.y),yc=cellAt(s.x,ny);if(xc!==from&&canEnterCell(s.team,from,xc))ny=s.y;else if(yc!==from&&canEnterCell(s.team,from,yc))nx=s.x;else{nx=s.x;ny=s.y;}}}
   s.x=nx;s.y=ny;
   const movement=Math.hypot(s.vx,s.vy);
@@ -834,8 +834,8 @@ function update(dt){
 function draw(){
  ctx.clearRect(0,0,W,H);
  if(war.active&&war.territories.length){
-  ctx.save();if(selectedTerritory>=0){const p=cellXY(selectedTerritory);ctx.translate(-p.col*CELL_W*10,-p.row*CELL_H*10);ctx.scale(10,10);}
-  for(let i=0;i<50;i++){const p=cellXY(i),x=p.col*CELL_W,y=p.row*CELL_H,owner=war.territories[i],people=soldiers.filter(s=>s.active!==false&&cellAt(s.x,s.y)===i),fight=people.some(s=>s.team==='blue')&&people.some(s=>s.team==='red');
+  ctx.save();if(selectedTerritory>=0){const p=cellXY(selectedTerritory),zoom=5.5;ctx.translate(W/2-(p.col+.5)*CELL_W*zoom,H/2-(MAP_OFFSET_Y+(p.row+.5)*CELL_H)*zoom);ctx.scale(zoom,zoom);}
+  for(let i=0;i<50;i++){const p=cellXY(i),x=p.col*CELL_W,y=MAP_OFFSET_Y+p.row*CELL_H,owner=war.territories[i],people=soldiers.filter(s=>s.active!==false&&cellAt(s.x,s.y)===i),fight=people.some(s=>s.team==='blue')&&people.some(s=>s.team==='red');
    ctx.fillStyle=owner==='blue'?'rgba(65,145,235,.22)':owner==='red'?'rgba(225,75,75,.22)':'rgba(175,190,210,.10)';ctx.fillRect(x,y,CELL_W,CELL_H);if(fight){ctx.fillStyle='rgba(255,209,102,.13)';ctx.fillRect(x,y,CELL_W,CELL_H);}
    ctx.strokeStyle=fight?'#ffd166':'rgba(205,220,240,.42)';ctx.lineWidth=fight?2.2:1;ctx.setLineDash(fight?[3,2]:[]);ctx.strokeRect(x+1,y+1,CELL_W-2,CELL_H-2);ctx.setLineDash([]);
    if(selectedTerritory<0){ctx.fillStyle='rgba(235,242,250,.8)';ctx.font='bold 8px system-ui';ctx.textAlign='center';ctx.fillText(''+(i+1),x+CELL_W/2,y+12);ctx.fillStyle='rgba(235,242,250,.62)';ctx.font='7px system-ui';ctx.fillText(owner==='neutral'?'NEUTRAL':owner.toUpperCase(),x+CELL_W/2,y+CELL_H-7);}
@@ -848,7 +848,7 @@ function draw(){
  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
  ctx.setLineDash([8,10]);ctx.strokeStyle='rgba(220,230,245,.2)';
  ctx.beginPath();ctx.moveTo(W/2,18);ctx.lineTo(W/2,H-18);ctx.stroke();ctx.setLineDash([]);
- if(war.active&&selectedTerritory>=0){const p=cellXY(selectedTerritory);ctx.save();ctx.translate(-p.col*CELL_W*10,-p.row*CELL_H*10);ctx.scale(10,10);}
+ if(war.active&&selectedTerritory>=0){const p=cellXY(selectedTerritory),zoom=5.5;ctx.save();ctx.translate(W/2-(p.col+.5)*CELL_W*zoom,H/2-(MAP_OFFSET_Y+(p.row+.5)*CELL_H)*zoom);ctx.scale(zoom,zoom);}
  for(const s of soldiers){
   if(s.active===false)continue;
   if(war.active&&selectedTerritory>=0&&cellAt(s.x,s.y)!==selectedTerritory)continue;
