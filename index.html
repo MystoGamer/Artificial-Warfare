@@ -100,7 +100,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </section>
 <section class="war-panel">
   <h2>V7.0 — Continuous War</h2>
-  <p class="note">One continuous 10 × 5 map with 50 connected sections, multiple simultaneous fronts, and soldiers who can move between adjacent sections. Click a section to zoom in; click again to return to the full map.</p>
+  <p class="note">One continuous 10 × 5 map with 50 connected sections, multiple simultaneous fronts, and soldiers who can move between adjacent sections. Use the mouse wheel to zoom and drag to move the camera; all territories remain visible and active.</p>
   <div class="war-actions"><button id="startWar">Start / restart war</button><button id="pauseWar">Pause war</button></div>
   <div id="warMap" class="war-map"></div>
   <div id="warStatus" class="war-status">No active war. Start a new campaign to begin.</div>
@@ -151,7 +151,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </div>
 </section>
 </div>
-<p class="note footer-note">V7.0: 50 connected sections, nine starting sections per team, edge-only expansion, simultaneous battles, mobile reinforcements, a zoomable map, permanent headquarters, and HQ recovery. V6.0 leader training remains available.</p>
+<p class="note footer-note">V7.0: 50 connected sections, nine starting sections per team, edge-only expansion, simultaneous battles, mobile reinforcements, a camera-zoomable map, permanent headquarters, and HQ recovery. V6.0 leader training remains available.</p>
 </main>
 <script>
 (() => {
@@ -161,7 +161,7 @@ const blueCount=document.getElementById('blueCount'),redCount=document.getElemen
 let soldiers=[],running=true,last=0,clock=0,nextId=1;
 const MAP_COLS=10,MAP_ROWS=5,CELL_W=W/MAP_COLS,CELL_H=CELL_W,MAP_OFFSET_Y=(H-MAP_ROWS*CELL_H)/2;
 const territoryNames=Array.from({length:50},(_,i)=>'Section '+(i+1));
-let selectedTerritory=-1;
+let cameraZoom=1,cameraX=W/2,cameraY=H/2;
 let war={active:false,over:false,territories:[],reinforcementTimer:18,mapTimer:0,battles:0,log:'No active war.'};
 const cellAt=(x,y)=>Math.max(0,Math.min(4,Math.floor((y-MAP_OFFSET_Y)/CELL_H)))*10+Math.max(0,Math.min(9,Math.floor(x/CELL_W)));
 const cellXY=i=>({col:i%10,row:Math.floor(i/10)});
@@ -838,27 +838,23 @@ function update(dt){
 }
 function draw(){
  ctx.clearRect(0,0,W,H);
+ if(war.active){ctx.save();ctx.translate(W/2-cameraX*cameraZoom,H/2-cameraY*cameraZoom);ctx.scale(cameraZoom,cameraZoom);}
  if(war.active&&war.territories.length){
-  ctx.save();if(selectedTerritory>=0){const p=cellXY(selectedTerritory),zoom=5.5;ctx.translate(W/2-(p.col+.5)*CELL_W*zoom,H/2-(MAP_OFFSET_Y+(p.row+.5)*CELL_H)*zoom);ctx.scale(zoom,zoom);}
   for(let i=0;i<50;i++){const p=cellXY(i),x=p.col*CELL_W,y=MAP_OFFSET_Y+p.row*CELL_H,owner=war.territories[i],people=soldiers.filter(s=>s.active!==false&&cellAt(s.x,s.y)===i),fight=people.some(s=>s.team==='blue')&&people.some(s=>s.team==='red');
    ctx.fillStyle=owner==='blue'?'rgba(65,145,235,.22)':owner==='red'?'rgba(225,75,75,.22)':'rgba(175,190,210,.10)';ctx.fillRect(x,y,CELL_W,CELL_H);if(fight){ctx.fillStyle='rgba(255,209,102,.13)';ctx.fillRect(x,y,CELL_W,CELL_H);}
    ctx.strokeStyle=fight?'#ffd166':'rgba(205,220,240,.42)';ctx.lineWidth=fight?2.2:1;ctx.setLineDash(fight?[3,2]:[]);ctx.strokeRect(x+1,y+1,CELL_W-2,CELL_H-2);ctx.setLineDash([]);
    if(selectedTerritory<0){ctx.fillStyle='rgba(235,242,250,.8)';ctx.font='bold 8px system-ui';ctx.textAlign='center';ctx.fillText(''+(i+1),x+CELL_W/2,y+12);ctx.fillStyle='rgba(235,242,250,.62)';ctx.font='7px system-ui';ctx.fillText(owner==='neutral'?'NEUTRAL':owner.toUpperCase(),x+CELL_W/2,y+CELL_H-7);}
   }
   for(const team of ['blue','red']){if(war.territories[teamHQCell(team)]!==team)continue;const p=teamHQPoint(team);ctx.fillStyle=team==='blue'?'rgba(70,155,255,.35)':'rgba(255,100,100,.34)';ctx.strokeStyle=team==='blue'?'#65a9ff':'#ff8585';ctx.lineWidth=1.5;ctx.fillRect(p.x-10,p.y-8,20,16);ctx.strokeRect(p.x-10,p.y-8,20,16);if(selectedTerritory<0){ctx.fillStyle='#fff';ctx.font='bold 6px system-ui';ctx.textAlign='center';ctx.fillText(team==='blue'?'B HQ':'R HQ',p.x,p.y+2);}}
-  ctx.restore();
  }
  ctx.strokeStyle='rgba(180,205,235,.07)';
  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
  ctx.setLineDash([8,10]);ctx.strokeStyle='rgba(220,230,245,.2)';
  ctx.beginPath();ctx.moveTo(W/2,18);ctx.lineTo(W/2,H-18);ctx.stroke();ctx.setLineDash([]);
- if(war.active&&selectedTerritory>=0){const p=cellXY(selectedTerritory),zoom=5.5;ctx.save();ctx.translate(W/2-(p.col+.5)*CELL_W*zoom,H/2-(MAP_OFFSET_Y+(p.row+.5)*CELL_H)*zoom);ctx.scale(zoom,zoom);}
  for(const s of soldiers){
   if(s.active===false)continue;
-  if(war.active&&selectedTerritory>=0&&cellAt(s.x,s.y)!==selectedTerritory)continue;
   ctx.save();
-  if(war.active){ctx.translate(s.x,s.y);ctx.scale(selectedTerritory>=0?.25:.38,selectedTerritory>=0?.25:.38);ctx.translate(-s.x,-s.y);}
   const color=s.team==='blue'?'#63a7ff':'#ff7777';
   if(s.memoryTime>0&&s.memory){
    ctx.beginPath();ctx.arc(s.memory.x,s.memory.y,8+Math.min(1,s.memoryTime/5)*5,0,Math.PI*2);
@@ -894,7 +890,7 @@ function draw(){
   ctx.fillStyle='#f4a261';ctx.fillRect(s.x-9,s.y-10,18*Math.max(0,s.fatigue||0)/100,2);
   ctx.restore();
  }
- if(war.active&&selectedTerritory>=0)ctx.restore();
+ if(war.active)ctx.restore();
  const b=soldiers.filter(s=>s.active!==false&&s.team==='blue').length;
  const r=soldiers.filter(s=>s.active!==false&&s.team==='red').length;
  blueCount.textContent='Blue: '+b;redCount.textContent='Red: '+r;
@@ -920,7 +916,14 @@ function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)updat
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('reset').onclick=reset;
 document.getElementById('startWar').onclick=startWar;
-canvas.addEventListener('click',event=>{if(!war.active)return;const r=canvas.getBoundingClientRect(),x=(event.clientX-r.left)*W/r.width,y=(event.clientY-r.top)*H/r.height;if(selectedTerritory>=0)selectedTerritory=-1;else selectedTerritory=cellAt(x,y);renderWarMap();});
+let cameraDragging=false,cameraPointer=null,cameraMoved=false;
+canvas.style.cursor='grab';
+canvas.addEventListener('pointerdown',event=>{if(!war.active)return;cameraDragging=true;cameraMoved=false;cameraPointer={x:event.clientX,y:event.clientY};canvas.setPointerCapture(event.pointerId);canvas.style.cursor='grabbing';});
+canvas.addEventListener('pointermove',event=>{if(!cameraDragging||!cameraPointer)return;const dx=event.clientX-cameraPointer.x,dy=event.clientY-cameraPointer.y;if(Math.abs(dx)+Math.abs(dy)>2)cameraMoved=true;cameraX-=dx/(canvas.getBoundingClientRect().width/W)/cameraZoom;cameraY-=dy/(canvas.getBoundingClientRect().width/W)/cameraZoom;cameraPointer={x:event.clientX,y:event.clientY};});
+function stopCameraDrag(){cameraDragging=false;cameraPointer=null;canvas.style.cursor='grab';}
+canvas.addEventListener('pointerup',stopCameraDrag);canvas.addEventListener('pointercancel',stopCameraDrag);
+canvas.addEventListener('wheel',event=>{if(!war.active)return;event.preventDefault();const rect=canvas.getBoundingClientRect(),mx=(event.clientX-rect.left)*W/rect.width,my=(event.clientY-rect.top)*H/rect.height;const before=cameraZoom,after=Math.max(1,Math.min(5.5,before*Math.exp(-event.deltaY*.001)));const wx=(mx-W/2)/before+cameraX,wy=(my-H/2)/before+cameraY;cameraZoom=after;cameraX=wx-(mx-W/2)/after;cameraY=wy-(my-H/2)/after;},{passive:false});
+document.getElementById('startWar').addEventListener('click',()=>{cameraZoom=1;cameraX=W/2;cameraY=H/2;});
 document.getElementById('pauseWar').onclick=()=>{if(!war.active)return;running=!running;document.getElementById('pauseWar').textContent=running?'Pause war':'Resume war';document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('add').onclick=()=>{
  for(let i=0;i<5;i++){if(war.active){for(const team of ['blue','red']){const cell=findReinforcementTerritory(team);if(cell<0)continue;const p=cellXY(cell);soldiers.push(makeSoldier(team,rand(p.col*CELL_W+16,(p.col+1)*CELL_W-16),rand(MAP_OFFSET_Y+p.row*CELL_H+16,MAP_OFFSET_Y+(p.row+1)*CELL_H-16)));}}else{soldiers.push(makeSoldier('blue',rand(75,190),rand(55,H-55)));soldiers.push(makeSoldier('red',rand(W-190,W-75),rand(55,H-55)));}}
