@@ -125,6 +125,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <span class="red" id="redCount">Red: 14</span>
 <span id="status">Battle running</span>
 <span id="independenceStatus">Independent: 0 refusing · 0 following</span>
+<span id="defectionStatus">Defections: 0</span>
 <span id="bluePlan" class="blue">Blue leader: Advance</span>
 <span id="redPlan" class="red">Red leader: Advance</span>
 <span class="blue" id="blueIntel">Blue intel: waiting for reports</span>
@@ -151,7 +152,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),status=document.getElementById('status');
-let soldiers=[],running=true,last=0,clock=0,nextId=1;
+let soldiers=[],running=true,last=0,clock=0,nextId=1,totalDefections=0;
 const teamIntel={blue:null,red:null};
 const trainingStatus=document.getElementById('trainingStatus');
 const trainingMetrics=document.getElementById('trainingMetrics');
@@ -205,7 +206,7 @@ function makeSoldier(team,x,y){
  return {id:nextId++,team,x,y,vx:0,vy:0,energy:rand(70,100),target:null,
   think:rand(0,.2),cooldown:rand(0,1),bravery:profile.bravery,awareness:profile.awareness,
   speed:profile.speed,memory:null,memoryTime:0,helpX:null,helpY:null,helpTime:0,rescuing:false,helpingAllyId:null,
-  personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium',obedience:personality==='loyal'?rand(.84,.98):personality==='independent'?rand(.22,.48):personality==='bold'?rand(.38,.62):personality==='cautious'?rand(.62,.82):rand(.68,.9),refusingOrder:false,refuseTime:0,lastCommand:null,followId:null,independentGroup:null,groupColor:null};
+  personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium',obedience:personality==='loyal'?rand(.84,.98):personality==='independent'?rand(.22,.48):personality==='bold'?rand(.38,.62):personality==='cautious'?rand(.62,.82):rand(.68,.9),refusingOrder:false,refuseTime:0,defectCooldown:0,lastCommand:null,followId:null,independentGroup:null,groupColor:null};
 }
 function tryFormIndependentGroup(s,target){
  if(!s||!target||s.groupColor)return;
@@ -224,6 +225,24 @@ function tryFormIndependentGroup(s,target){
  target.independentGroup=groupId;target.groupColor=color;
  s.independentGroup=groupId;s.groupColor=color;
 }
+function tryDefectToOpposingSoldier(s){
+ if(!s||s.leader||(s.defectCooldown||0)>0)return false;
+ const target=soldiers.filter(a=>a!==s&&a.active!==false&&a.team!==s.team&&!a.leader&&dist(s,a)<105).sort((a,b)=>dist(s,a)-dist(s,b))[0];
+ if(!target)return false;
+ const willingness={independent:.78,bold:.62,steady:.42,cautious:.25,loyal:.12};
+ const chance=((willingness[s.personality]??.4)+(willingness[target.personality]??.4))/2*.72;
+ if(Math.random()>chance)return false;
+ const formerTeam=s.team;
+ delete leaders[formerTeam].reports[s.id];
+ s.team=target.team;s.independentGroup=null;s.groupColor=null;
+ s.helpingAllyId=null;s.helpTime=0;s.rescuing=false;s.helpX=null;s.helpY=null;
+ s.memory=null;s.memoryTime=0;s.target=null;
+ s.refusingOrder=true;s.refuseTime=rand(3.5,7);s.followId=target.id;s.defectCooldown=12;
+ s.lastCommand=leaders[s.team].strategy;
+ totalDefections++;
+ tryFormIndependentGroup(s,target);
+ return true;
+}
 function personalityCohesion(s){
  if(s.personality==='loyal')return 1.35;
  if(s.personality==='independent')return .55;
@@ -235,7 +254,7 @@ function personalityRetreatThreshold(s){
  return 23;
 }
 function reset(){
- soldiers=[];nextId=1;clock=0;teamIntel.blue=null;teamIntel.red=null;helpRequests.blue.clear();helpRequests.red.clear();
+ soldiers=[];nextId=1;clock=0;totalDefections=0;teamIntel.blue=null;teamIntel.red=null;helpRequests.blue.clear();helpRequests.red.clear();
  for(const team of ['blue','red']){
   const selected=(document.getElementById(team+'Start')?.value|| (team==='blue'?'advance,concentrate':'defend,recover,protect')).split(',');
   const leaderType=team==='blue'?'Balanced':'Defensive';
@@ -603,15 +622,18 @@ function update(dt){
   const teamState=leaders[s.team];
   const activeSet=teamState.strategies||[teamState.strategy];
   s.refuseTime=Math.max(0,(s.refuseTime||0)-dt);
+  s.defectCooldown=Math.max(0,(s.defectCooldown||0)-dt);
   if(teamState.retreating){s.refusingOrder=false;s.followId=null;}
   else if(s.lastCommand!==teamState.strategy){
    if(s.lastCommand!==null&&Math.random()>(s.obedience||.7)){
     s.refusingOrder=true;s.refuseTime=rand(2.8,6.5);
-    const followers=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team&&!a.refusingOrder);
-    const follow=followers.sort((a,b)=>dist(s,a)-dist(s,b))[0];s.followId=follow?follow.id:null;
-    if(follow)tryFormIndependentGroup(s,follow);
+    if(!tryDefectToOpposingSoldier(s)){
+     const followers=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team&&!a.refusingOrder);
+     const follow=followers.sort((a,b)=>dist(s,a)-dist(s,b))[0];s.followId=follow?follow.id:null;
+     if(follow)tryFormIndependentGroup(s,follow);
+    }
    }
-   s.lastCommand=teamState.strategy;
+   s.lastCommand=leaders[s.team].strategy;
   }
   if(s.refuseTime<=0){s.refusingOrder=false;s.followId=null;}
   const regrouping=activeSet.includes('regroup')||teamState.retreating;
@@ -894,6 +916,8 @@ function draw(){
  const followingCount=soldiers.filter(s=>s.active!==false&&s.refusingOrder&&s.followId!==null).length;
  const independenceStatus=document.getElementById('independenceStatus');
  if(independenceStatus)independenceStatus.textContent=`Independent: ${refusingCount} refusing · ${followingCount} following`;
+ const defectionStatus=document.getElementById('defectionStatus');
+ if(defectionStatus)defectionStatus.textContent='Defections: '+totalDefections;
  bluePlan.textContent='Blue leader: '+leaders.blue.strategy[0].toUpperCase()+leaders.blue.strategy.slice(1);
  redPlan.textContent='Red leader: '+leaders.red.strategy[0].toUpperCase()+leaders.red.strategy.slice(1);
  for(const team of ['blue','red']){
