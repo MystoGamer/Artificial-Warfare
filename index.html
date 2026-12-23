@@ -248,10 +248,22 @@ function tryFormIndependentGroup(s,target){
    s.independentGroup=id;s.groupColor=color;target.independentGroup=id;target.groupColor=color;
   }
  }
+ function randomTeamColor(){
+ let color='#cbd5e1';
+ for(let attempt=0;attempt<80;attempt++){
+  const h=Math.random()*360,s=.72+Math.random()*.2,l=.46+Math.random()*.12;
+  const a=s*Math.min(l,1-l),k=n=>(n+h/30)%12;
+  const f=n=>l-a*Math.max(-1,Math.min(k(n)-3,Math.min(9-k(n),1)));
+  const hex=n=>Math.round(255*n).toString(16).padStart(2,'0');
+  color='#'+hex(f(0))+hex(f(8))+hex(f(4));
+  if(!Object.values(teamColors).includes(color))return color;
+ }
+ return color;
+}
  function createIndependentTeam(a,b){
  if(!a||!b||a===b||a.team===b.team||a.active===false||b.active===false)return false;
- const id='independent-'+(nextTeamId++),palette=['#38b000','#ffd60a','#9b5de5','#f77f00','#00b4d8','#f15bb5','#a7c957','#9c6644','#2a9d8f','#d000a8','#64748b','#ff6b6b','#7bdff2','#cdb4db','#fb8500','#80ed99'];
- teamColors[id]=palette[(nextTeamId-2)%palette.length];
+ const id='independent-'+(nextTeamId++);
+ teamColors[id]=randomTeamColor();
  const score=x=>(x.eliminations||0)*1000+(x.eliminations||0)/Math.max(1,clock-(x.activeSince||0))*100+(x.energy||0)*.01;
  const leader=score(a)>=score(b)?a:b,deputy=leader===a?b:a;
  for(const x of [a,b]){
@@ -270,7 +282,11 @@ function tryDefectToOpposingSoldier(s){
  if(!target)return false;
  const willingness={independent:.78,bold:.62,steady:.42,cautious:.25,loyal:.12};
  const chance=((willingness[s.personality]??.4)+(willingness[target.personality]??.4))/2*.72;
- return Math.random()<=chance?createIndependentTeam(s,target):false;
+ // Soldiers weigh the population they would leave behind against the tiny new faction.
+ const ownSize=soldiers.filter(a=>a.active!==false&&a.team===s.team).length;
+ const targetSize=soldiers.filter(a=>a.active!==false&&a.team===target.team).length;
+ const populationFactor=Math.min(1,Math.sqrt((3/Math.max(2,ownSize))*(3/Math.max(2,targetSize))));
+ return Math.random()<=chance*populationFactor?createIndependentTeam(s,target):false;
 }
 function personalityCohesion(s){
  if(s.personality==='loyal')return 1.35;
