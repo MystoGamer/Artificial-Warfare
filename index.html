@@ -209,7 +209,7 @@ function makeSoldier(team,x,y){
 }
 function tryFormIndependentGroup(s,target){
  if(!s||!target||s.groupColor)return;
- const colors=['#22c55e','#eab308','#a855f7','#f97316'];
+ const colors=['#22c55e','#eab308','#a855f7','#f97316','#06b6d4','#ec4899','#84cc16','#a16207','#14b8a6','#d946ef','#64748b','#fb7185'];
  if(target.groupColor){
   const willingness=target.personality==='independent'?.82:target.personality==='bold'?.68:target.personality==='loyal'?.35:.55;
   if(Math.random()<willingness){s.independentGroup=target.independentGroup;s.groupColor=target.groupColor;}
