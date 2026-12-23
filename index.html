@@ -189,6 +189,7 @@ const leaderProfiles={
  Cautious:{bias:'cautious',description:'Avoids unnecessary risk and values team readiness.'},
  Dumb:{bias:'erratic',description:'Makes unreliable choices and struggles to use useful strategic lessons.'}
 };
+function randomLeaderType(){return Math.random()<.05?'Dumb':['Aggressive','Defensive','Balanced','Cautious'][Math.floor(Math.random()*4)];}
 const strategyNames={advance:'Advance',defend:'Defend',regroup:'Regroup',recover:'Recover',protect:'Protect Leader',concentrate:'Concentrate',spread:'Spread Out',aggressive:'Aggressive',cautious:'Cautious',medics:'Medics'};
 const rand=(a,b)=>a+Math.random()*(b-a);
 function makeSoldier(team,x,y){
@@ -230,10 +231,9 @@ function reset(){
   soldiers.push(makeSoldier('red',rand(W-210,W-75),rand(65,H-65)));
  }
  // Give the leaders distinct but readable strategic personalities.
- const types=['Aggressive','Defensive','Balanced','Cautious','Dumb'];
  for(const team of ['blue','red']){
   const state=leaders[team];
-  state.leaderType=types[Math.floor(Math.random()*types.length)];
+  state.leaderType=randomLeaderType();
  }
  status.textContent='Battle running';
 }
@@ -403,7 +403,7 @@ function updateLeaders(dt){
     leader=living[0]||null;
     if(leader){
      state.generation=(state.generation||1)+1;state.successionCount=(state.successionCount||0)+1;
-     state.leaderType=['Aggressive','Defensive','Balanced','Cautious','Dumb'][Math.floor(Math.random()*5)];
+     state.leaderType=randomLeaderType();
      for(const action of learningBrains[team].actions)learningBrains[team].weights[action]=learningBrains[team].weights[action].map(w=>w*.5);
      state.memory=(state.memory||[]).slice(-4).map(m=>({...m,score:m.score*.5,uses:Math.max(1,Math.ceil(m.uses*.5)),successes:Math.ceil(m.successes*.5)}));
      state.decision='New leader inherited the legacy';state.reason='The successor inherited 50% of the previous leader’s learned weights and half of recent strategic lessons.';state.lastEvaluation=null;state.learningPending=null;
