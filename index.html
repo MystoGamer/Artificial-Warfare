@@ -217,7 +217,7 @@ function tryFormIndependentGroup(s,target){
  }
  const willingness=target.personality==='independent'?.88:target.personality==='bold'?.72:target.personality==='loyal'?.3:target.personality==='cautious'?.42:.58;
  if(Math.random()>=willingness)return;
- const used=new Set(soldiers.filter(a=>a.active!==false&&a.groupColor).map(a=>a.groupColor));
+ const used=new Set(soldiers.filter(a=>a.active!==false&&a.team===s.team&&a.groupColor).map(a=>a.groupColor));
  const color=colors.find(c=>!used.has(c));
  if(!color)return;
  const groupId=target.independentGroup||('independent-'+target.id+'-'+s.id);
