@@ -518,6 +518,14 @@ function updateLeaders(dt){
    if(learnedAction==='regroup')state.regroupElapsed=0;
    state.learningPending={time:clock,action:learnedAction,features,friendly:living.length,enemy:enemies.length,energy:avgEnergy};
   }
+  // A Dumb leader makes unreliable strategic choices when the team is not in immediate danger.
+  if(state.leaderType==='Dumb'&&!threatened&&!outnumbered&&avgEnergy>28){
+   const poorChoices=[['advance'],['defend'],['regroup','recover'],['advance','spread']];
+   next=poorChoices[Math.floor(Math.random()*poorChoices.length)].slice();
+   decision='Made an unreliable decision';
+   reason='The Dumb trait makes this leader less able to interpret reports and apply useful lessons.';
+   state.memory=[];
+  }
   // Keep medics active when the team already has them and recovery is useful.
   if(state.strategies.includes('medics')&&(needsRecovery||next.includes('recover')))next.push('medics');
   // Defensive leaders occasionally keep a medic detail when the team has been configured for it.
