@@ -276,17 +276,29 @@ function tryFormIndependentGroup(s,target){
  leaders[id]={id:leader.id,strategy:'advance',strategies:['advance','concentrate'],leaderType:'Balanced',timer:4,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'New independent team formed',reason:'The better-performing founder became the first leader; the other founder is second-in-command.',memory:[],lastEvaluation:null,suggestionSummary:'Gathering information',generation:1,successionCount:0,retreating:false,deputyId:deputy.id};
  teamIntel[id]=null;helpRequests[id]=new Map();totalDefections++;return true;
 }
+function joinIndependentTeam(s,target){
+ if(!s||!target||s===target||!target.team.startsWith('independent-')||s.active===false||target.active===false)return false;
+ const oldTeam=s.team;
+ if(leaders[oldTeam]?.reports)delete leaders[oldTeam].reports[s.id];
+ s.team=target.team;s.groupColor=null;s.independentGroup=null;s.target=null;s.memory=null;s.memoryTime=0;
+ s.helpingAllyId=null;s.helpTime=0;s.rescuing=false;s.helpX=null;s.helpY=null;
+ s.refusingOrder=true;s.refuseTime=rand(3,6);s.followId=target.id;s.defectCooldown=18;s.lastCommand=leaders[s.team]?.strategy||'advance';
+ totalDefections++;
+ return true;
+}
 function tryDefectToOpposingSoldier(s){
  if(!s||s.leader||(s.defectCooldown||0)>0)return false;
  const target=soldiers.filter(a=>a!==s&&a.active!==false&&a.team!==s.team&&!a.leader&&(a.defectCooldown||0)<=0&&dist(s,a)<105).sort((a,b)=>dist(s,a)-dist(s,b))[0];
  if(!target)return false;
  const willingness={independent:.78,bold:.62,steady:.42,cautious:.25,loyal:.12};
  const chance=((willingness[s.personality]??.4)+(willingness[target.personality]??.4))/2*.72;
- // Soldiers weigh the population they would leave behind against the tiny new faction.
  const ownSize=soldiers.filter(a=>a.active!==false&&a.team===s.team).length;
  const targetSize=soldiers.filter(a=>a.active!==false&&a.team===target.team).length;
- const populationFactor=Math.min(1,Math.sqrt((3/Math.max(2,ownSize))*(3/Math.max(2,targetSize))));
- return Math.random()<=chance*populationFactor?createIndependentTeam(s,target):false;
+ // Larger existing factions are more appealing, while leaving a large team is harder.
+ const populationFactor=Math.min(1,Math.sqrt(8/Math.max(2,ownSize)))*(.7+.3*Math.min(1,targetSize/8));
+ if(Math.random()>chance*populationFactor)return false;
+ if(target.team.startsWith('independent-'))return joinIndependentTeam(s,target);
+ return createIndependentTeam(s,target);
 }
 function personalityCohesion(s){
  if(s.personality==='loyal')return 1.35;
