@@ -205,7 +205,24 @@ function makeSoldier(team,x,y){
  return {id:nextId++,team,x,y,vx:0,vy:0,energy:rand(70,100),target:null,
   think:rand(0,.2),cooldown:rand(0,1),bravery:profile.bravery,awareness:profile.awareness,
   speed:profile.speed,memory:null,memoryTime:0,helpX:null,helpY:null,helpTime:0,rescuing:false,helpingAllyId:null,
-  personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium',obedience:personality==='loyal'?rand(.84,.98):personality==='independent'?rand(.22,.48):personality==='bold'?rand(.38,.62):personality==='cautious'?rand(.62,.82):rand(.68,.9),refusingOrder:false,refuseTime:0,lastCommand:null,followId:null};
+  personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium',obedience:personality==='loyal'?rand(.84,.98):personality==='independent'?rand(.22,.48):personality==='bold'?rand(.38,.62):personality==='cautious'?rand(.62,.82):rand(.68,.9),refusingOrder:false,refuseTime:0,lastCommand:null,followId:null,independentGroup:null,groupColor:null};
+}
+function tryFormIndependentGroup(s,target){
+ if(!s||!target||s.groupColor)return;
+ const colors=['#22c55e','#eab308','#a855f7','#f97316'];
+ if(target.groupColor){
+  const willingness=target.personality==='independent'?.82:target.personality==='bold'?.68:target.personality==='loyal'?.35:.55;
+  if(Math.random()<willingness){s.independentGroup=target.independentGroup;s.groupColor=target.groupColor;}
+  return;
+ }
+ const willingness=target.personality==='independent'?.88:target.personality==='bold'?.72:target.personality==='loyal'?.3:target.personality==='cautious'?.42:.58;
+ if(Math.random()>=willingness)return;
+ const used=new Set(soldiers.filter(a=>a.active!==false&&a.groupColor).map(a=>a.groupColor));
+ const color=colors.find(c=>!used.has(c));
+ if(!color)return;
+ const groupId=target.independentGroup||('independent-'+target.id+'-'+s.id);
+ target.independentGroup=groupId;target.groupColor=color;
+ s.independentGroup=groupId;s.groupColor=color;
 }
 function personalityCohesion(s){
  if(s.personality==='loyal')return 1.35;
@@ -592,6 +609,7 @@ function update(dt){
     s.refusingOrder=true;s.refuseTime=rand(2.8,6.5);
     const followers=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team&&!a.refusingOrder);
     const follow=followers.sort((a,b)=>dist(s,a)-dist(s,b))[0];s.followId=follow?follow.id:null;
+    if(follow)tryFormIndependentGroup(s,follow);
    }
    s.lastCommand=teamState.strategy;
   }
@@ -835,7 +853,7 @@ function draw(){
  ctx.beginPath();ctx.moveTo(W/2,18);ctx.lineTo(W/2,H-18);ctx.stroke();ctx.setLineDash([]);
  for(const s of soldiers){
   if(s.active===false)continue;
-  const color=s.team==='blue'?'#63a7ff':'#ff7777';
+  const color=s.groupColor||(s.team==='blue'?'#63a7ff':'#ff7777');
   if(s.memoryTime>0&&s.memory){
    ctx.beginPath();ctx.arc(s.memory.x,s.memory.y,8+Math.min(1,s.memoryTime/5)*5,0,Math.PI*2);
    ctx.strokeStyle=s.team==='blue'?'rgba(99,167,255,.24)':'rgba(255,119,119,.24)';ctx.lineWidth=1.5;ctx.stroke();
