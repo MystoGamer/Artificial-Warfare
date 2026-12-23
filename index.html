@@ -743,8 +743,8 @@ function update(dt){
      ax=-dx/d*1.15;ay=-dy/d*1.15;
     }else if(threatDistance<38 && s.cooldown<=0){
      // Briefly defend itself when an opponent gets right beside it.
-     threat.energy-=rand(4,6);s.energy=Math.min(100,s.energy+0.8);s.cooldown=rand(.75,1.1);
-     if(threat.energy<=0)threat.active=false;
+     threat.lastHitBy=s.id;threat.energy-=rand(4,6);s.energy=Math.min(100,s.energy+0.8);s.cooldown=rand(.75,1.1);
+     if(threat.energy<=0&&threat.active!==false){threat.active=false;s.eliminations=(s.eliminations||0)+1;}
      if(leader&&leader!==s){const lx=leader.x-s.x,ly=leader.y-s.y,ld=Math.hypot(lx,ly)||1;ax+=lx/ld*.35;ay+=ly/ld*.35;}
     }else{
      // Keep some distance while edging toward the leader.
@@ -762,10 +762,10 @@ function update(dt){
    if(low){ax=-dx/d;ay=-dy/d;}
    else if(d>30){ax=dx/d;ay=dy/d;}
    else if(s.cooldown<=0){
-    target.energy-=rand(5,8);
+    target.lastHitBy=s.id;target.energy-=rand(5,8);
     s.energy=Math.min(100,s.energy+1.2);
     s.cooldown=rand(.62,1.05);
-    if(target.energy<=0)target.active=false;
+    if(target.energy<=0&&target.active!==false){target.active=false;s.eliminations=(s.eliminations||0)+1;}
    }
   }else{
    // Medics move toward a teammate who needs recovery and avoid seeking engagements.
@@ -930,6 +930,7 @@ function draw(){
  const b=soldiers.filter(s=>s.active!==false&&s.team==='blue').length;
  const r=soldiers.filter(s=>s.active!==false&&s.team==='red').length;
  blueCount.textContent='Blue: '+b;redCount.textContent='Red: '+r;
+ let extra=document.getElementById('extraTeams');if(!extra){extra=document.createElement('span');extra.id='extraTeams';document.querySelector('.stats').appendChild(extra);}extra.textContent=Object.keys(leaders).filter(t=>t!=='blue'&&t!=='red').map(t=>t+': '+soldiers.filter(s=>s.active!==false&&s.team===t).length).join(' · ');
  const refusingCount=soldiers.filter(s=>s.active!==false&&s.refusingOrder).length;
  const followingCount=soldiers.filter(s=>s.active!==false&&s.refusingOrder&&s.followId!==null).length;
  const independenceStatus=document.getElementById('independenceStatus');
@@ -954,7 +955,8 @@ function draw(){
  const bi=buildLeaderIntel('blue'),ri=buildLeaderIntel('red');
  blueIntelLabel.textContent=`Blue intel: ${bi.count} reports · avg energy ${Math.round(bi.averageEnergy)} · ${bi.threatened} threatened`;
  redIntelLabel.textContent=`Red intel: ${ri.count} reports · avg energy ${Math.round(ri.averageEnergy)} · ${ri.threatened} threatened`;
- status.textContent=b===0||r===0?(b===0?'Red':'Blue')+' team wins — restart to play again':(leaders.blue.retreating||leaders.red.retreating)?'A team has exhausted its five leaders and is retreating':running?'Battle running':'Paused';
+ const aliveTeams=Object.keys(leaders).filter(t=>soldiers.some(s=>s.active!==false&&s.team===t));
+  status.textContent=aliveTeams.length===1?aliveTeams[0]+' wins — restart to play again':aliveTeams.length===0?'No teams remain':Object.values(leaders).some(x=>x.retreating)?'A team has exhausted its five leaders and is retreating':running?'Battle running':'Paused';
 }
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
