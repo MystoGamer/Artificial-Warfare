@@ -271,9 +271,11 @@ function tryFormIndependentGroup(s,target){
   x.team=id;x.groupColor=null;x.independentGroup=null;x.target=null;x.memory=null;x.memoryTime=0;x.helpingAllyId=null;x.helpTime=0;x.rescuing=false;x.helpX=null;x.helpY=null;
   x.refusingOrder=true;x.refuseTime=4;x.followId=null;x.defectCooldown=18;x.lastCommand='advance';
  }
- leader.leader=true;deputy.leader=false;
+ const rogue=Math.random()<.3;
+ leader.leader=!rogue;deputy.leader=false;
  learningBrains[id]={actions:['advance','defend','recover','regroup'],weights:{advance:[0,0,0,0,0],defend:[0,0,0,0,0],recover:[0,0,0,0,0],regroup:[0,0,0,0,0]},rounds:0,liveUpdates:0,totalReward:0};
- leaders[id]={id:leader.id,strategy:'advance',strategies:['advance','concentrate'],leaderType:'Balanced',timer:4,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'New independent team formed',reason:'The better-performing founder became the first leader; the other founder is second-in-command.',memory:[],lastEvaluation:null,suggestionSummary:'Gathering information',generation:1,successionCount:0,retreating:false,deputyId:deputy.id};
+ leaders[id]={id:rogue?null:leader.id,strategy:'advance',strategies:rogue?[]:['advance','concentrate'],leaderType:'Balanced',timer:4,regroupElapsed:0,regroupCooldown:0,reports:{},decision:rogue?'Rogue faction formed':'New independent team formed',reason:rogue?'This faction has no leader and no inherited strategic learning.':'The better-performing founder became the first leader; the other founder is second-in-command.',memory:[],lastEvaluation:null,suggestionSummary:rogue?'Acting on instinct':'Gathering information',generation:1,successionCount:0,retreating:false,deputyId:rogue?null:deputy.id,rogue};
+ if(rogue){teamColors[id]='#111111';for(const x of [a,b]){x.leader=false;x.memory=null;x.memoryTime=0;x.target=null;x.refusingOrder=false;x.followId=null;x.lastCommand='advance';}}
  teamIntel[id]=null;helpRequests[id]=new Map();totalDefections++;return true;
 }
 function joinIndependentTeam(s,target){
@@ -482,7 +484,9 @@ function refreshTrainingUI(){
 }
 function updateLeaders(dt){
  for(const team of Object.keys(leaders)){
-   const state=leaders[team],intel=buildLeaderIntel(team);
+   const state=leaders[team];
+  if(state.rogue)continue;
+  const intel=buildLeaderIntel(team);
   const living=soldiers.filter(s=>s.active!==false&&s.team===team);
   let leader=living.find(s=>s.id===state.id);
   if(!leader && state.id!==null && !state.retreating){
