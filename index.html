@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Individual Soldier AI — Version 6.0</title>
+<title>Individual Soldier AI — Version 0.9.0</title>
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif}
 body{margin:0;padding:12px;background:#101722;color:#eef3fb}
@@ -49,8 +49,8 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <body>
 <main>
 <header class="topbar">
-<h1>Individual Soldier AI — V6.0</h1>
-<p>Starting orders, autonomous leaders, personalities, and medic support.</p>
+<h1>Individual Soldier AI — V0.9.0</h1>
+<p>Independent soldiers, autonomous leaders, succession, and legacy intelligence.</p>
 </header>
 <div class="dashboard">
 <aside class="control-panel">
@@ -101,7 +101,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <section class="leader-grid">
   <article class="leader-card blue-card">
     <h2>Blue leader</h2>
-    <div id="blueLeaderType">Personality: Balanced</div>
+    <div id="blueLeaderType">Personality: Balanced</div><div id="blueGeneration" class="note">Generation: 1 · Successions: 0</div><div id="blueLeaderStatus" class="note">Leader active</div>
     <div id="blueLeaderTraits" class="note">Prefers flexible decisions</div>
     <div><strong>Active strategies:</strong> <span id="blueStrategies">Advance + Concentrate</span></div>
     <div><strong>Last decision:</strong> <span id="blueDecision">Starting orders</span></div>
@@ -111,7 +111,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   </article>
   <article class="leader-card red-card">
     <h2>Red leader</h2>
-    <div id="redLeaderType">Personality: Balanced</div>
+    <div id="redLeaderType">Personality: Balanced</div><div id="redGeneration" class="note">Generation: 1 · Successions: 0</div><div id="redLeaderStatus" class="note">Leader active</div>
     <div id="redLeaderTraits" class="note">Prefers flexible decisions</div>
     <div><strong>Active strategies:</strong> <span id="redStrategies">Defend + Recover + Protect Leader</span></div>
     <div><strong>Last decision:</strong> <span id="redDecision">Starting orders</span></div>
@@ -143,7 +143,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </div>
 </section>
 </div>
-<p class="note footer-note">V6.0 introduces trainable leader decision models. Leaders practise in separate accelerated scenarios and also learn from outcomes during live battles. Existing soldier personalities, fatigue, reports, medic support, and team behaviours remain active.</p>
+<p class="note footer-note">V0.9.0 restores the classic battle arena and keeps trainable leaders. Leaders can succeed one another up to Generation 5. After the fifth leader is lost, the team retreats and loses almost all accumulated leadership intelligence.</p>
 </main>
 <script>
 (() => {
@@ -172,20 +172,21 @@ try{
 }catch(error){/* Keep fresh models if saved data is unavailable. */}
 const helpRequests={blue:new Map(),red:new Map()};
 const leaders={
- blue:{id:null,strategy:'advance',strategies:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'},
- red:{id:null,strategy:'defend',strategies:['defend','recover','protect'],leaderType:'Defensive',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'}
+ blue:{id:null,strategy:'advance',strategies:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports',generation:1,successionCount:0,retreating:false},
+ red:{id:null,strategy:'defend',strategies:['defend','recover','protect'],leaderType:'Defensive',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports',generation:1,successionCount:0,retreating:false}
 };
 const bluePlan=document.getElementById('bluePlan'),redPlan=document.getElementById('redPlan');
 const blueIntelLabel=document.getElementById('blueIntel'),redIntelLabel=document.getElementById('redIntel');
 const leaderUI={
- blue:{type:document.getElementById('blueLeaderType'),traits:document.getElementById('blueLeaderTraits'),strategies:document.getElementById('blueStrategies'),decision:document.getElementById('blueDecision'),reason:document.getElementById('blueReason'),memory:document.getElementById('blueMemory'),suggestions:document.getElementById('blueSuggestions')},
- red:{type:document.getElementById('redLeaderType'),traits:document.getElementById('redLeaderTraits'),strategies:document.getElementById('redStrategies'),decision:document.getElementById('redDecision'),reason:document.getElementById('redReason'),memory:document.getElementById('redMemory'),suggestions:document.getElementById('redSuggestions')}
+ blue:{type:document.getElementById('blueLeaderType'),generation:document.getElementById('blueGeneration'),status:document.getElementById('blueLeaderStatus'),traits:document.getElementById('blueLeaderTraits'),strategies:document.getElementById('blueStrategies'),decision:document.getElementById('blueDecision'),reason:document.getElementById('blueReason'),memory:document.getElementById('blueMemory'),suggestions:document.getElementById('blueSuggestions')},
+ red:{type:document.getElementById('redLeaderType'),generation:document.getElementById('redGeneration'),status:document.getElementById('redLeaderStatus'),traits:document.getElementById('redLeaderTraits'),strategies:document.getElementById('redStrategies'),decision:document.getElementById('redDecision'),reason:document.getElementById('redReason'),memory:document.getElementById('redMemory'),suggestions:document.getElementById('redSuggestions')}
 };
 const leaderProfiles={
  Aggressive:{bias:'aggressive',description:'Favours pressure and decisive advances.'},
  Defensive:{bias:'defensive',description:'Favours protection, recovery, and stable positions.'},
  Balanced:{bias:'balanced',description:'Balances pressure, safety, and recovery.'},
- Cautious:{bias:'cautious',description:'Avoids unnecessary risk and values team readiness.'}
+ Cautious:{bias:'cautious',description:'Avoids unnecessary risk and values team readiness.'},
+ Dumb:{bias:'erratic',description:'Makes unreliable choices and struggles to use useful strategic lessons.'}
 };
 const strategyNames={advance:'Advance',defend:'Defend',regroup:'Regroup',recover:'Recover',protect:'Protect Leader',concentrate:'Concentrate',spread:'Spread Out',aggressive:'Aggressive',cautious:'Cautious',medics:'Medics'};
 const rand=(a,b)=>a+Math.random()*(b-a);
@@ -221,14 +222,14 @@ function reset(){
   const leaderType=team==='blue'?'Balanced':'Defensive';
   leaders[team]={id:null,strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',
    strategies:selected,leaderType,timer:3.5,regroupElapsed:0,regroupCooldown:0,reports:{},
-   decision:'Starting orders',reason:'Opening combination selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'};
+   decision:'Starting orders',reason:'Opening combination selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports',generation:1,successionCount:0,retreating:false};
  }
  for(let i=0;i<14;i++){
   soldiers.push(makeSoldier('blue',rand(75,210),rand(65,H-65)));
   soldiers.push(makeSoldier('red',rand(W-210,W-75),rand(65,H-65)));
  }
  // Give the leaders distinct but readable strategic personalities.
- const types=['Aggressive','Defensive','Balanced','Cautious'];
+ const types=['Aggressive','Defensive','Balanced','Cautious','Dumb'];
  for(const team of ['blue','red']){
   const state=leaders[team];
   state.leaderType=types[Math.floor(Math.random()*types.length)];
@@ -389,9 +390,30 @@ function updateLeaders(dt){
   const state=leaders[team],intel=buildLeaderIntel(team);
   const living=soldiers.filter(s=>s.active!==false&&s.team===team);
   let leader=living.find(s=>s.id===state.id);
-  if(!leader){leader=living[0]||null;state.id=leader?leader.id:null;}
+  if(!leader && state.id!==null && !state.retreating){
+   if((state.generation||1)>=5){
+    state.retreating=true;state.id=null;state.strategy='retreat';state.strategies=[];
+    state.decision='Leadership exhausted — retreating';
+    state.reason='The fifth leader was lost. No sixth leader will be appointed.';
+    state.memory=(state.memory||[]).map(m=>({...m,score:m.score*.05,uses:Math.max(0,Math.floor(m.uses*.05)),successes:0}));
+    for(const action of learningBrains[team].actions)learningBrains[team].weights[action]=learningBrains[team].weights[action].map(w=>w*.05);
+    state.reports={};state.learningPending=null;state.lastEvaluation=null;
+   }else{
+    leader=living[0]||null;
+    if(leader){
+     state.generation=(state.generation||1)+1;state.successionCount=(state.successionCount||0)+1;
+     state.leaderType=['Aggressive','Defensive','Balanced','Cautious','Dumb'][Math.floor(Math.random()*5)];
+     for(const action of learningBrains[team].actions)learningBrains[team].weights[action]=learningBrains[team].weights[action].map(w=>w*.5);
+     state.memory=(state.memory||[]).slice(-4).map(m=>({...m,score:m.score*.5,uses:Math.max(1,Math.ceil(m.uses*.5)),successes:Math.ceil(m.successes*.5)}));
+     state.decision='New leader inherited the legacy';state.reason='The successor inherited 50% of the previous leader’s learned weights and half of recent strategic lessons.';state.lastEvaluation=null;state.learningPending=null;
+    }
+   }
+  }
+  if(!leader&&!state.retreating){leader=living[0]||null;}
+  if(leader)state.id=leader.id;
   for(const s of living)s.leader=false;
   if(leader)leader.leader=true;
+  if(state.retreating)continue;
   if(!leader){state.strategy='defeated';state.strategies=[];continue;}
 
   state.regroupCooldown=Math.max(0,(state.regroupCooldown||0)-dt);
@@ -554,7 +576,7 @@ function update(dt){
   s.helpTime=Math.max(0,s.helpTime-dt);
   const teamState=leaders[s.team];
   const activeSet=teamState.strategies||[teamState.strategy];
-  const regrouping=activeSet.includes('regroup');
+  const regrouping=activeSet.includes('regroup')||teamState.retreating;
   s.isMedic=activeSet.includes('medics') && s.id%7<2;
   let medicAlly=null;
   if(s.isMedic){
@@ -622,6 +644,12 @@ function update(dt){
   if(regrouping){
    // Regroup remains the goal, but soldiers do not ignore an immediate nearby threat.
    s.target=null;
+   if(teamState.retreating){
+    const edgeX=s.team==='blue'?34:W-34,edgeY=H/2;
+    const dx=edgeX-s.x,dy=edgeY-s.y,d=Math.hypot(dx,dy)||1;
+    ax=dx/d*1.5;ay=dy/d*1.5;
+    s.energy=Math.min(100,s.energy+dt*1.1);
+   } else {
    if(s.helpingAllyId!==null){
     const request=helpRequests[s.team].get(s.helpingAllyId);
     if(request)request.helpers=request.helpers.filter(id=>id!==s.id);
@@ -649,6 +677,7 @@ function update(dt){
     const dx=leader.x-s.x,dy=leader.y-s.y,d=Math.hypot(dx,dy)||1;
     if(d>38){ax=dx/d*1.35;ay=dy/d*1.35;}
    }
+  }
   }else if(target){
    teamIntel[s.team]={x:target.x,y:target.y,time:7.5};
    const dx=target.x-s.x,dy=target.y-s.y,d=Math.hypot(dx,dy)||1;
@@ -824,6 +853,8 @@ function draw(){
  for(const team of ['blue','red']){
   const state=leaders[team],ui=leaderUI[team];
   ui.type.textContent='Personality: '+state.leaderType;
+  if(ui.generation)ui.generation.textContent=`Generation: ${state.generation||1} · Successions: ${state.successionCount||0} / 4`;
+  if(ui.status)ui.status.textContent=state.retreating?'No leaders remain — team retreating':'Leader active';
   ui.traits.textContent=leaderProfiles[state.leaderType]?.description||'Adapts to the situation.';
   ui.strategies.textContent=(state.strategies||[]).map(x=>strategyNames[x]||x).join(' + ')||'None';
   ui.decision.textContent=state.decision||'No change yet';
@@ -835,7 +866,7 @@ function draw(){
  const bi=buildLeaderIntel('blue'),ri=buildLeaderIntel('red');
  blueIntelLabel.textContent=`Blue intel: ${bi.count} reports · avg energy ${Math.round(bi.averageEnergy)} · ${bi.threatened} threatened`;
  redIntelLabel.textContent=`Red intel: ${ri.count} reports · avg energy ${Math.round(ri.averageEnergy)} · ${ri.threatened} threatened`;
- status.textContent=b===0||r===0?(b===0?'Red':'Blue')+' team wins — restart to play again':running?'Battle running':'Paused';
+ status.textContent=b===0||r===0?(b===0?'Red':'Blue')+' team wins — restart to play again':(leaders.blue.retreating||leaders.red.retreating)?'A team has exhausted its five leaders and is retreating':running?'Battle running':'Paused';
 }
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
