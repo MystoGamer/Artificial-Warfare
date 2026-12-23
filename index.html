@@ -872,6 +872,10 @@ function draw(){
  const b=soldiers.filter(s=>s.active!==false&&s.team==='blue').length;
  const r=soldiers.filter(s=>s.active!==false&&s.team==='red').length;
  blueCount.textContent='Blue: '+b;redCount.textContent='Red: '+r;
+ const refusingCount=soldiers.filter(s=>s.active!==false&&s.refusingOrder).length;
+ const followingCount=soldiers.filter(s=>s.active!==false&&s.refusingOrder&&s.followId!==null).length;
+ const independenceStatus=document.getElementById('independenceStatus');
+ if(independenceStatus)independenceStatus.textContent=`Independent: ${refusingCount} refusing · ${followingCount} following`;
  bluePlan.textContent='Blue leader: '+leaders.blue.strategy[0].toUpperCase()+leaders.blue.strategy.slice(1);
  redPlan.textContent='Red leader: '+leaders.red.strategy[0].toUpperCase()+leaders.red.strategy.slice(1);
  for(const team of ['blue','red']){
