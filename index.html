@@ -124,6 +124,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <span class="blue" id="blueCount">Blue: 14</span>
 <span class="red" id="redCount">Red: 14</span>
 <span id="status">Battle running</span>
+<span id="independenceStatus">Independent: 0 refusing · 0 following</span>
 <span id="bluePlan" class="blue">Blue leader: Advance</span>
 <span id="redPlan" class="red">Red leader: Advance</span>
 <span class="blue" id="blueIntel">Blue intel: waiting for reports</span>
@@ -203,7 +204,7 @@ function makeSoldier(team,x,y){
  return {id:nextId++,team,x,y,vx:0,vy:0,energy:rand(70,100),target:null,
   think:rand(0,.2),cooldown:rand(0,1),bravery:profile.bravery,awareness:profile.awareness,
   speed:profile.speed,memory:null,memoryTime:0,helpX:null,helpY:null,helpTime:0,rescuing:false,helpingAllyId:null,
-  personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium'};
+  personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium',obedience:personality==='loyal'?rand(.84,.98):personality==='independent'?rand(.22,.48):personality==='bold'?rand(.38,.62):personality==='cautious'?rand(.62,.82):rand(.68,.9),refusingOrder:false,refuseTime:0,lastCommand:null,followId:null};
 }
 function personalityCohesion(s){
  if(s.personality==='loyal')return 1.35;
@@ -584,6 +585,17 @@ function update(dt){
   s.helpTime=Math.max(0,s.helpTime-dt);
   const teamState=leaders[s.team];
   const activeSet=teamState.strategies||[teamState.strategy];
+  s.refuseTime=Math.max(0,(s.refuseTime||0)-dt);
+  if(teamState.retreating){s.refusingOrder=false;s.followId=null;}
+  else if(s.lastCommand!==teamState.strategy){
+   if(s.lastCommand!==null&&Math.random()>(s.obedience||.7)){
+    s.refusingOrder=true;s.refuseTime=rand(2.8,6.5);
+    const followers=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team&&!a.refusingOrder);
+    const follow=followers.sort((a,b)=>dist(s,a)-dist(s,b))[0];s.followId=follow?follow.id:null;
+   }
+   s.lastCommand=teamState.strategy;
+  }
+  if(s.refuseTime<=0){s.refusingOrder=false;s.followId=null;}
   const regrouping=activeSet.includes('regroup')||teamState.retreating;
   s.isMedic=activeSet.includes('medics') && s.id%7<2;
   let medicAlly=null;
@@ -705,6 +717,10 @@ function update(dt){
    }else if(s.helpTime>0 && s.helpX!==null && s.helpY!==null){
     const dx=s.helpX-s.x,dy=s.helpY-s.y,d=Math.hypot(dx,dy)||1;
     if(d>28){ax=dx/d*1.15;ay=dy/d*1.15;}
+   }else if(s.refusingOrder&&s.followId!==null){
+    const follower=soldiers.find(a=>a.id===s.followId&&a.active!==false&&a.team===s.team);
+    if(follower){const dx=follower.x-s.x,dy=follower.y-s.y,d=Math.hypot(dx,dy)||1;if(d>34){ax=dx/d*1.1;ay=dy/d*1.1;}}
+    else{s.followId=null;}
    }else{
    // Team-wide radio-style contact report: head toward the last reported fight.
    const intel=teamIntel[s.team];
@@ -722,7 +738,7 @@ function update(dt){
    }
   }
   // The leader sets a broad direction; each soldier still controls its own actions.
-  if(!regrouping && !target && s.helpingAllyId===null){
+  if(!regrouping && !target && s.helpingAllyId===null && !s.refusingOrder){
    const plan=leaders[s.team].strategy;
    if(plan==='regroup'){
     const group=soldiers.filter(a=>a.active!==false && a.team===s.team);
@@ -767,7 +783,7 @@ function update(dt){
   // Medics restore nearby teammates more quickly and stay out of target-seeking mode.
   if(s.isMedic&&medicAlly&&dist(s,medicAlly)<34) s.energy=Math.min(100,s.energy+dt*.8);
   // Stronger cohesion: isolated soldiers return toward the nearest teammate group.
-  if(!regrouping){
+  if(!regrouping&&!s.refusingOrder){
   const allies=alliesNear(s,100);
   if(s.personality==='independent'&&allies.length===0&&!s.isMedic&&!target){
    const nearestAlly=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team)
