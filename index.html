@@ -39,6 +39,12 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 .training-actions button{font-size:.78rem}
 .training-status{font-size:.76rem;color:#c5d1e0;margin-top:6px}
 .training-metrics{font-size:.75rem;color:#b8c5d6;margin-top:5px}
+.ending-overlay{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;padding:18px;background:rgba(5,10,18,.78)}
+.ending-overlay.show{display:flex}
+.ending-card{width:min(420px,100%);padding:26px;border:1px solid #536780;border-radius:18px;background:#172334;box-shadow:0 18px 60px rgba(0,0,0,.5);text-align:center}
+.ending-card h2{font-size:1.6rem;margin:0 0 8px}
+.ending-card p{margin:0 0 20px}
+.ending-card button{font-size:1rem;padding:11px 22px}
 @media(max-width:850px){
  body{padding:8px}.dashboard{grid-template-columns:1fr}.battle-panel{position:static;grid-row:1}
  .control-panel{grid-row:2}.order-grid{grid-template-columns:1fr 1fr}
@@ -147,12 +153,19 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 </div>
 <p class="note footer-note">V0.9.0 restores the classic battle arena and keeps trainable leaders. Leaders can succeed one another up to Generation 5. After the fifth leader is lost, the team retreats and loses almost all accumulated leadership intelligence.</p>
 </main>
+<div id="endingOverlay" class="ending-overlay" role="dialog" aria-modal="true" aria-labelledby="endingTitle">
+ <div class="ending-card">
+  <h2 id="endingTitle">Battle complete!</h2>
+  <p id="endingMessage">The winning team will appear here.</p>
+  <button id="endingRestart">Restart battle</button>
+ </div>
+</div>
 <script>
 (() => {
 const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),status=document.getElementById('status');
-let soldiers=[],running=true,last=0,clock=0,nextId=1,totalDefections=0,nextTeamId=1;
+let soldiers=[],running=true,last=0,clock=0,nextId=1,totalDefections=0,nextTeamId=1,gameOver=false;
 const teamColors={blue:'#63a7ff',red:'#ff7777'};
 const teamIntel={blue:null,red:null};
 const trainingStatus=document.getElementById('trainingStatus');
@@ -270,7 +283,8 @@ function personalityRetreatThreshold(s){
  return 23;
 }
 function reset(){
- soldiers=[];nextId=1;clock=0;totalDefections=0;nextTeamId=1;for(const k of Object.keys(leaders))if(k!=='blue'&&k!=='red'){delete leaders[k];delete learningBrains[k];delete teamIntel[k];delete helpRequests[k];delete teamColors[k];}teamIntel.blue=null;teamIntel.red=null;helpRequests.blue.clear();helpRequests.red.clear();teamColors.blue='#63a7ff';teamColors.red='#ff7777';
+  gameOver=false;running=true;document.getElementById('endingOverlay').classList.remove('show');document.getElementById('toggle').textContent='Pause';
+  soldiers=[];nextId=1;clock=0;totalDefections=0;nextTeamId=1;for(const k of Object.keys(leaders))if(k!=='blue'&&k!=='red'){delete leaders[k];delete learningBrains[k];delete teamIntel[k];delete helpRequests[k];delete teamColors[k];}teamIntel.blue=null;teamIntel.red=null;helpRequests.blue.clear();helpRequests.red.clear();teamColors.blue='#63a7ff';teamColors.red='#ff7777';
  for(const team of ['blue','red']){
   const selected=(document.getElementById(team+'Start')?.value|| (team==='blue'?'advance,concentrate':'defend,recover,protect')).split(',');
   const leaderType=team==='blue'?'Balanced':'Defensive';
@@ -956,11 +970,19 @@ function draw(){
  blueIntelLabel.textContent=`Blue intel: ${bi.count} reports · avg energy ${Math.round(bi.averageEnergy)} · ${bi.threatened} threatened`;
  redIntelLabel.textContent=`Red intel: ${ri.count} reports · avg energy ${Math.round(ri.averageEnergy)} · ${ri.threatened} threatened`;
  const aliveTeams=Object.keys(leaders).filter(t=>soldiers.some(s=>s.active!==false&&s.team===t));
-  status.textContent=aliveTeams.length===1?aliveTeams[0]+' wins — restart to play again':aliveTeams.length===0?'No teams remain':Object.values(leaders).some(x=>x.retreating)?'A team has exhausted its five leaders and is retreating':running?'Battle running':'Paused';
+  if(!gameOver&&aliveTeams.length<=1){
+   gameOver=true;running=false;document.getElementById('toggle').textContent='Resume';
+   const winner=aliveTeams[0]||null;
+   document.getElementById('endingTitle').textContent=winner?'Battle complete!':'Battle over';
+   document.getElementById('endingMessage').textContent=winner?(winner==='blue'?'Blue':winner==='red'?'Red':winner.replace('independent-','Team '))+' team wins!':'No team won this battle.';
+   document.getElementById('endingOverlay').classList.add('show');
+  }
+  status.textContent=gameOver?(aliveTeams[0]||'No team')+' victory':Object.values(leaders).some(x=>x.retreating)?'A team has exhausted its five leaders and is retreating':running?'Battle running':'Paused';
 }
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('reset').onclick=reset;
+document.getElementById('endingRestart').onclick=reset;
 document.getElementById('add').onclick=()=>{
  for(let i=0;i<5;i++){soldiers.push(makeSoldier('blue',rand(75,190),rand(55,H-55)));soldiers.push(makeSoldier('red',rand(W-190,W-75),rand(55,H-55)));}
 };
