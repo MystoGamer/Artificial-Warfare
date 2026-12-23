@@ -209,34 +209,32 @@ function makeSoldier(team,x,y){
   personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium',obedience:personality==='loyal'?rand(.84,.98):personality==='independent'?rand(.22,.48):personality==='bold'?rand(.38,.62):personality==='cautious'?rand(.62,.82):rand(.68,.9),refusingOrder:false,refuseTime:0,defectCooldown:0,lastCommand:null,followId:null,independentGroup:null,groupColor:null};
 }
 function tryFormIndependentGroup(s,target){
- if(!s||!target||s===target||s.team!==target.team)return;
- const willingness={independent:.82,bold:.68,loyal:.30,cautious:.42,steady:.58};
- const sourceChance=willingness[s.personality]??.55;
- const targetChance=willingness[target.personality]??.55;
- if(s.groupColor&&target.groupColor){
-  if(s.groupColor===target.groupColor)return;
-  // Members of different factions may mutually agree to switch allegiance.
-  if(Math.random()<((sourceChance+targetChance)/2)*.82){
-   s.independentGroup=target.independentGroup;
-   s.groupColor=target.groupColor;
+  if(!s||!target||s===target||s.team!==target.team)return;
+  const willingness={independent:.88,bold:.76,loyal:.38,cautious:.52,steady:.68};
+  const sourceChance=willingness[s.personality]??.62;
+  const targetChance=willingness[target.personality]??.62;
+  if(s.groupColor&&target.groupColor){
+   if(s.groupColor===target.groupColor)return;
+   if(Math.random()<((sourceChance+targetChance)/2)*.9){s.independentGroup=target.independentGroup;s.groupColor=target.groupColor;}
+   return;
   }
-  return;
- }
- if(s.groupColor&&!target.groupColor){
-  // An ungrouped soldier can join the colored faction that approaches them.
-  if(Math.random()<targetChance*.7){
-   target.independentGroup=s.independentGroup;
-   target.groupColor=s.groupColor;
+  if(s.groupColor&&!target.groupColor){
+   if(Math.random()<targetChance*.82){target.independentGroup=s.independentGroup;target.groupColor=s.groupColor;}
+   return;
   }
-  return;
+  if(!s.groupColor&&target.groupColor){
+   if(Math.random()<sourceChance*.9){s.independentGroup=target.independentGroup;s.groupColor=target.groupColor;}
+   return;
+  }
+  if(!s.groupColor&&!target.groupColor&&Math.random()<((sourceChance+targetChance)/2)*.48){
+   const palette=['#38b000','#ffd60a','#9b5de5','#f77f00','#00b4d8','#f15bb5','#a7c957','#9c6644','#2a9d8f','#d000a8','#64748b','#ff6b6b'];
+   const used=new Set(soldiers.filter(a=>a.active!==false&&a.team===s.team&&a.groupColor).map(a=>a.groupColor));
+   const color=palette.find(value=>!used.has(value));if(!color)return;
+   const id='faction-'+s.team+'-'+Math.floor(Math.random()*1e9);
+   s.independentGroup=id;s.groupColor=color;target.independentGroup=id;target.groupColor=color;
+  }
  }
- if(!target.groupColor)return;
- if(Math.random()<targetChance){
-  s.independentGroup=target.independentGroup;
-  s.groupColor=target.groupColor;
- }
-}
-function tryDefectToOpposingSoldier(s){
+ function tryDefectToOpposingSoldier(s){
  if(!s||s.leader||(s.defectCooldown||0)>0)return false;
  const target=soldiers.filter(a=>a!==s&&a.active!==false&&a.team!==s.team&&!a.leader&&dist(s,a)<105).sort((a,b)=>dist(s,a)-dist(s,b))[0];
  if(!target)return false;
