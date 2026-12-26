@@ -369,7 +369,7 @@ function updateLeaders(dt){
   const state=leaders[team],intel=buildLeaderIntel(team);
   const living=soldiers.filter(s=>s.active!==false&&s.team===team);
   let leader=living.find(s=>s.id===state.id);
-  if(!leader&&living.length){leader=mostRespectedSoldier(living);state.id=leader.id;for(const member of living)member.dissatisfaction=10;state.decision='Leadership succession';state.reason='The previous leader was eliminated; the most respected living soldier took command.';}
+  if(!leader&&living.length){const succession=state.id!==null;leader=mostRespectedSoldier(living);state.id=leader.id;if(succession){for(const member of living)member.dissatisfaction=10;state.decision='Leadership succession';state.reason='The previous leader was eliminated; the most respected living soldier took command.';}}
   for(const s of living)s.leader=false;
   if(leader)leader.leader=true;
   if(!leader){state.strategy='defeated';state.strategies=[];continue;}
