@@ -119,10 +119,12 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
     <div><strong>Memory:</strong> <span id="redMemory">No lessons yet</span></div>
     <div><strong>Suggestions:</strong> <span id="redSuggestions">Waiting for reports</span></div>
   </article>
+  <article class="leader-card" style="border-left:3px solid #ffd166"><h2>Yellow leader</h2><div id="yellowLeaderType">Personality: Balanced</div><div id="yellowLeaderTraits" class="note"></div><div><strong>Active strategies:</strong> <span id="yellowStrategies"></span></div><div><strong>Last decision:</strong> <span id="yellowDecision"></span></div><div><strong>Reason:</strong> <span id="yellowReason"></span></div><div><strong>Memory:</strong> <span id="yellowMemory"></span></div><div><strong>Suggestions:</strong> <span id="yellowSuggestions"></span></div></article>
+  <article class="leader-card" style="border-left:3px solid #70d6a3"><h2>Green leader</h2><div id="greenLeaderType">Personality: Balanced</div><div id="greenLeaderTraits" class="note"></div><div><strong>Active strategies:</strong> <span id="greenStrategies"></span></div><div><strong>Last decision:</strong> <span id="greenDecision"></span></div><div><strong>Reason:</strong> <span id="greenReason"></span></div><div><strong>Memory:</strong> <span id="greenMemory"></span></div><div><strong>Suggestions:</strong> <span id="greenSuggestions"></span></div></article>
 </section>
 <div class="stats">
 <span class="blue" id="blueCount">Blue: 14</span>
-<span class="red" id="redCount">Red: 14</span>
+<span class="red" id="redCount">Red: 14</span><span id="yellowCount" style="color:#ffd166">Yellow: 14</span><span id="greenCount" style="color:#70d6a3">Green: 14</span>
 <span id="status">Battle running</span>
 <span id="bluePlan" class="blue">Blue leader: Advance</span>
 <span id="redPlan" class="red">Red leader: Advance</span>
@@ -134,7 +136,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <canvas id="field" width="960" height="560"></canvas>
 <div class="legend">
 <span><i class="dot" style="background:#63a7ff"></i>Blue team</span>
-<span><i class="dot" style="background:#ff7777"></i>Red team</span>
+<span><i class="dot" style="background:#ff7777"></i>Red team</span><span><i class="dot" style="background:#ffd166"></i>Yellow team</span><span><i class="dot" style="background:#70d6a3"></i>Green team</span>
 <span>Thin line: current target</span>
 <span>Faint ring: remembered enemy location</span>
 <span>Cyan ring: assigned helper</span>
@@ -149,20 +151,20 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 (() => {
 const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
-const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),status=document.getElementById('status');
+const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),yellowCount=document.getElementById('yellowCount'),greenCount=document.getElementById('greenCount'),status=document.getElementById('status');
 let soldiers=[],running=true,last=0,clock=0,nextId=1;
-const teamIntel={blue:null,red:null};
+const TEAM_DEFS={blue:{name:'Blue',color:'#63a7ff',x:125,y:105,dx:1},red:{name:'Red',color:'#ff7777',x:W-125,y:H-105,dx:-1},yellow:{name:'Yellow',color:'#ffd166',x:W-125,y:105,dx:-1},green:{name:'Green',color:'#70d6a3',x:125,y:H-105,dx:1}};
+const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set();let teamLimit=4;
+const teamIntel=Object.fromEntries(TEAM_IDS.map(t=>[t,null]));
 const trainingStatus=document.getElementById('trainingStatus');
 const trainingMetrics=document.getElementById('trainingMetrics');
-const learningBrains={
- blue:{actions:['advance','defend','recover','regroup'],weights:{advance:[0,0,0,0,0],defend:[0,0,0,0,0],recover:[0,0,0,0,0],regroup:[0,0,0,0,0]},rounds:0,liveUpdates:0,totalReward:0},
- red:{actions:['advance','defend','recover','regroup'],weights:{advance:[0,0,0,0,0],defend:[0,0,0,0,0],recover:[0,0,0,0,0],regroup:[0,0,0,0,0]},rounds:0,liveUpdates:0,totalReward:0}
-};
+const freshBrain=()=>({actions:['advance','defend','recover','regroup'],weights:{advance:[0,0,0,0,0],defend:[0,0,0,0,0],recover:[0,0,0,0,0],regroup:[0,0,0,0,0]},rounds:0,liveUpdates:0,totalReward:0});
+const learningBrains=Object.fromEntries(TEAM_IDS.map(t=>[t,freshBrain()]));
 const brainStorageKey='battle-draw-ai-v6-leader-brains';
 try{
  const saved=JSON.parse(localStorage.getItem(brainStorageKey)||'null');
  if(saved&&saved.version===1&&saved.brains){
-  for(const team of ['blue','red']){
+  for(const team of TEAM_IDS){
    const incoming=saved.brains[team];
    if(incoming&&incoming.weights&&learningBrains[team].actions.every(a=>Array.isArray(incoming.weights[a])&&incoming.weights[a].length===5)){
     learningBrains[team]={...learningBrains[team],...incoming};
@@ -170,17 +172,12 @@ try{
   }
  }
 }catch(error){/* Keep fresh models if saved data is unavailable. */}
-const helpRequests={blue:new Map(),red:new Map()};
-const leaders={
- blue:{id:null,strategy:'advance',strategies:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'},
- red:{id:null,strategy:'defend',strategies:['defend','recover','protect'],leaderType:'Defensive',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'}
-};
+const helpRequests=Object.fromEntries(TEAM_IDS.map(t=>[t,new Map()]));
+const makeLeaderState=t=>({id:null,strategy:t==='red'?'defend':'advance',strategies:t==='red'?['defend','recover','protect']:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'});
+const leaders=Object.fromEntries(TEAM_IDS.map(t=>[t,makeLeaderState(t)]));
 const bluePlan=document.getElementById('bluePlan'),redPlan=document.getElementById('redPlan');
 const blueIntelLabel=document.getElementById('blueIntel'),redIntelLabel=document.getElementById('redIntel');
-const leaderUI={
- blue:{type:document.getElementById('blueLeaderType'),traits:document.getElementById('blueLeaderTraits'),strategies:document.getElementById('blueStrategies'),decision:document.getElementById('blueDecision'),reason:document.getElementById('blueReason'),memory:document.getElementById('blueMemory'),suggestions:document.getElementById('blueSuggestions')},
- red:{type:document.getElementById('redLeaderType'),traits:document.getElementById('redLeaderTraits'),strategies:document.getElementById('redStrategies'),decision:document.getElementById('redDecision'),reason:document.getElementById('redReason'),memory:document.getElementById('redMemory'),suggestions:document.getElementById('redSuggestions')}
-};
+const leaderUI=Object.fromEntries(TEAM_IDS.map(team=>[team,{type:document.getElementById(team+'LeaderType'),traits:document.getElementById(team+'LeaderTraits'),strategies:document.getElementById(team+'Strategies'),decision:document.getElementById(team+'Decision'),reason:document.getElementById(team+'Reason'),memory:document.getElementById(team+'Memory'),suggestions:document.getElementById(team+'Suggestions')}]));
 const leaderProfiles={
  Aggressive:{bias:'aggressive',description:'Favours pressure and decisive advances.'},
  Defensive:{bias:'defensive',description:'Favours protection, recovery, and stable positions.'},
@@ -215,25 +212,10 @@ function personalityRetreatThreshold(s){
  return 23;
 }
 function reset(){
- soldiers=[];nextId=1;clock=0;teamIntel.blue=null;teamIntel.red=null;helpRequests.blue.clear();helpRequests.red.clear();
- for(const team of ['blue','red']){
-  const selected=(document.getElementById(team+'Start')?.value|| (team==='blue'?'advance,concentrate':'defend,recover,protect')).split(',');
-  const leaderType=team==='blue'?'Balanced':'Defensive';
-  leaders[team]={id:null,strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',
-   strategies:selected,leaderType,timer:3.5,regroupElapsed:0,regroupCooldown:0,reports:{},
-   decision:'Starting orders',reason:'Opening combination selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'};
- }
- for(let i=0;i<14;i++){
-  soldiers.push(makeSoldier('blue',rand(75,210),rand(65,H-65)));
-  soldiers.push(makeSoldier('red',rand(W-210,W-75),rand(65,H-65)));
- }
- // Give the leaders distinct but readable strategic personalities.
- const types=['Aggressive','Defensive','Balanced','Cautious'];
- for(const team of ['blue','red']){
-  const state=leaders[team];
-  state.leaderType=types[Math.floor(Math.random()*types.length)];
- }
- status.textContent='Battle running';
+ soldiers=[];nextId=1;clock=0;retiredTeams.clear();teamLimit=4;
+ for(const team of TEAM_IDS){teamIntel[team]=null;helpRequests[team].clear();const selected=(document.getElementById(team+'Start')?.value||(team==='red'?'defend,recover,protect':'advance,concentrate')).split(',');const state=makeLeaderState(team);Object.assign(state,{strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',strategies:selected,timer:3.5,decision:'Starting orders',reason:'Opening combination selected by player'});leaders[team]=state;}
+ for(const team of TEAM_IDS){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}
+ const types=['Aggressive','Defensive','Balanced','Cautious'];for(const team of TEAM_IDS)leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];status.textContent='Four-team battle running';
 }
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function nearestEnemy(s){
@@ -374,18 +356,11 @@ function trainLeader(team,episodes){
  }
 }
 function refreshTrainingUI(){
- for(const team of ['blue','red']){
-  const b=learningBrains[team];
-  const label=team==='blue'?'Blue':'Red';
-  const accuracy=b.rounds?Math.round((b.totalReward/b.rounds+1)*50):0;
-  if(team==='blue')var blueMetric=`${label}: ${b.rounds} practice rounds · ${b.liveUpdates} live updates · reward index ${accuracy}`;
-  else var redMetric=`${label}: ${b.rounds} practice rounds · ${b.liveUpdates} live updates · reward index ${accuracy}`;
- }
- trainingMetrics.textContent=blueMetric+' | '+redMetric;
+ trainingMetrics.textContent=TEAM_IDS.map(team=>{const b=learningBrains[team],accuracy=b.rounds?Math.round((b.totalReward/b.rounds+1)*50):0;return TEAM_DEFS[team].name+': '+b.rounds+' practice rounds · '+b.liveUpdates+' live updates · reward index '+accuracy;}).join(' | ');
  try{localStorage.setItem(brainStorageKey,JSON.stringify({version:1,brains:learningBrains}));}catch(error){/* Training still works for this session. */}
 }
 function updateLeaders(dt){
- for(const team of ['blue','red']){
+ for(const team of TEAM_IDS){
   const state=leaders[team],intel=buildLeaderIntel(team);
   const living=soldiers.filter(s=>s.active!==false&&s.team===team);
   let leader=living.find(s=>s.id===state.id);
@@ -507,7 +482,7 @@ function update(dt){
  clock+=dt;
  sendStatusReports(dt);
  updateLeaders(dt);
- for(const team of ['blue','red']){
+ for(const team of TEAM_IDS){
   if(teamIntel[team])teamIntel[team].time-=dt;
   const requests=helpRequests[team];
   for(const [id,r] of requests){r.time-=dt;if(r.time<=0)requests.delete(id);}
@@ -593,7 +568,7 @@ function update(dt){
    }
 
    // During a team regroup, soldiers do not take on new rescue assignments.
-   if(!regrouping) for(const team of ['blue','red']){
+   if(!regrouping) for(const team of TEAM_IDS){
     for(const [allyId,request] of helpRequests[team]){
      request.helpers=request.helpers.filter(id=>{
       const helper=soldiers.find(u=>u.id===id);
@@ -678,7 +653,7 @@ function update(dt){
     const dx=rally.x-s.x,dy=rally.y-s.y,d=Math.hypot(dx,dy)||1;
     if(d>30){ax=dx/d*.9;ay=dy/d*.9;}
    }else{
-    const dir=s.team==='blue'?1:-1;
+    const dir=TEAM_DEFS[s.team].dx;
     ax=dir*.25+Math.sin(s.id*.8+clock)*.08;
     ay=Math.cos(s.id+clock*.5)*.10;
    }
@@ -696,7 +671,7 @@ function update(dt){
      if(d>42){ax+=dx/d*1.25;ay+=dy/d*1.25;}
     }
    }else if(plan==='defend'){
-    const dir=s.team==='blue'?1:-1;
+    const dir=TEAM_DEFS[s.team].dx;
     const friendlies=soldiers.filter(a=>a.active!==false && a.team===s.team);
     const enemies=soldiers.filter(a=>a.active!==false && a.team!==s.team);
     if(friendlies.length && enemies.length){
@@ -782,13 +757,13 @@ function draw(){
  ctx.beginPath();ctx.moveTo(W/2,18);ctx.lineTo(W/2,H-18);ctx.stroke();ctx.setLineDash([]);
  for(const s of soldiers){
   if(s.active===false)continue;
-  const color=s.team==='blue'?'#63a7ff':'#ff7777';
+  const color=TEAM_DEFS[s.team].color;
   if(s.memoryTime>0&&s.memory){
    ctx.beginPath();ctx.arc(s.memory.x,s.memory.y,8+Math.min(1,s.memoryTime/5)*5,0,Math.PI*2);
-   ctx.strokeStyle=s.team==='blue'?'rgba(99,167,255,.24)':'rgba(255,119,119,.24)';ctx.lineWidth=1.5;ctx.stroke();
+   ctx.strokeStyle=TEAM_DEFS[s.team].color+'55';ctx.lineWidth=1.5;ctx.stroke();
   }
   if(s.target&&s.target.active!==false){
-   ctx.strokeStyle=s.team==='blue'?'rgba(90,160,255,.24)':'rgba(255,115,115,.24)';
+   ctx.strokeStyle=TEAM_DEFS[s.team].color+'55';
    ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.target.x,s.target.y);ctx.stroke();
   }
   if(s.leader){
@@ -816,13 +791,14 @@ function draw(){
   ctx.fillStyle='#263448';ctx.fillRect(s.x-9,s.y-10,18,2);
   ctx.fillStyle='#f4a261';ctx.fillRect(s.x-9,s.y-10,18*Math.max(0,s.fatigue||0)/100,2);
  }
- const b=soldiers.filter(s=>s.active!==false&&s.team==='blue').length;
- const r=soldiers.filter(s=>s.active!==false&&s.team==='red').length;
- blueCount.textContent='Blue: '+b;redCount.textContent='Red: '+r;
+ const counts=Object.fromEntries(TEAM_IDS.map(team=>[team,soldiers.filter(s=>s.active!==false&&s.team===team).length]));
+ for(const team of TEAM_IDS)if(counts[team]===0&&!retiredTeams.has(team)){retiredTeams.add(team);teamLimit=Math.max(0,teamLimit-1);}
+ const b=counts.blue,r=counts.red;blueCount.textContent='Blue: '+b;redCount.textContent='Red: '+r;yellowCount.textContent='Yellow: '+counts.yellow;greenCount.textContent='Green: '+counts.green;
  bluePlan.textContent='Blue leader: '+leaders.blue.strategy[0].toUpperCase()+leaders.blue.strategy.slice(1);
  redPlan.textContent='Red leader: '+leaders.red.strategy[0].toUpperCase()+leaders.red.strategy.slice(1);
- for(const team of ['blue','red']){
+ for(const team of TEAM_IDS){
   const state=leaders[team],ui=leaderUI[team];
+  if(!ui)continue;
   ui.type.textContent='Personality: '+state.leaderType;
   ui.traits.textContent=leaderProfiles[state.leaderType]?.description||'Adapts to the situation.';
   ui.strategies.textContent=(state.strategies||[]).map(x=>strategyNames[x]||x).join(' + ')||'None';
@@ -835,16 +811,14 @@ function draw(){
  const bi=buildLeaderIntel('blue'),ri=buildLeaderIntel('red');
  blueIntelLabel.textContent=`Blue intel: ${bi.count} reports · avg energy ${Math.round(bi.averageEnergy)} · ${bi.threatened} threatened`;
  redIntelLabel.textContent=`Red intel: ${ri.count} reports · avg energy ${Math.round(ri.averageEnergy)} · ${ri.threatened} threatened`;
- status.textContent=b===0||r===0?(b===0?'Red':'Blue')+' team wins — restart to play again':running?'Battle running':'Paused';
+ const surviving=TEAM_IDS.filter(team=>counts[team]>0&&!retiredTeams.has(team));status.textContent=surviving.length<=1?(surviving.length?TEAM_DEFS[surviving[0]].name+' team wins':'No surviving teams')+' — restart to play again':running?'Battle running':'Paused';
 }
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('reset').onclick=reset;
-document.getElementById('add').onclick=()=>{
- for(let i=0;i<5;i++){soldiers.push(makeSoldier('blue',rand(75,190),rand(55,H-55)));soldiers.push(makeSoldier('red',rand(W-190,W-75),rand(55,H-55)));}
-};
+document.getElementById('add').onclick=()=>{for(const team of TEAM_IDS){if(retiredTeams.has(team))continue;const d=TEAM_DEFS[team];for(let i=0;i<5;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}};
 document.getElementById('trainAI').onclick=()=>{
- trainLeader('blue',500);trainLeader('red',500);refreshTrainingUI();
+ for(const team of TEAM_IDS)if(!retiredTeams.has(team))trainLeader(team,500);refreshTrainingUI();
  trainingStatus.textContent='Completed 1,000 accelerated practice rounds. Both leaders updated their decision models.';
 };
 document.getElementById('trainBlue').onclick=()=>{
