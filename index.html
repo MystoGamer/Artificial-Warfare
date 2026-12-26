@@ -50,14 +50,14 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <main>
 <header class="topbar">
 <h1>Artificial Warfare — V0.9.0</h1>
-<p>Four rival teams, autonomous leaders, trainable strategy models, and individual soldier AI.</p>
+<p>Two starting teams, emerging factions, autonomous leaders, trainable strategy models, and individual soldier AI.</p>
 </header>
 <div class="dashboard">
 <aside class="control-panel">
 <div class="controls">
 <button id="toggle">Pause</button>
 <button id="reset">Restart battle</button>
-<button id="add">Add 5 soldiers to each team</button>
+<button id="add">Add 5 soldiers to each active team</button>
 </div>
 <section class="orders">
   <h2>Starting strategy combinations</h2>
@@ -141,11 +141,11 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <span>Faint ring: remembered enemy location</span>
 <span>Cyan ring: assigned helper</span>
 <span>Gold star and ring: team leader</span>
-<span>Small orange bar: fatigue</span><span>Red +: medic</span>
+<span>Bar above health: dissatisfaction</span><span>Small orange bar: fatigue</span><span>Red +: medic</span>
 </div>
 </section>
 </div>
-<p class="note footer-note">V6.0 introduces trainable leader decision models. Leaders practise in separate accelerated scenarios and also learn from outcomes during live battles. Existing soldier personalities, fatigue, reports, medic support, and team behaviours remain active.</p>
+<p class="note footer-note">V0.9.0 starts with Blue and Red. Dissatisfied soldiers may independently agree to form a new faction; each new faction begins with its two founders plus 10 recruits. The bar above each health bar shows that soldier's dissatisfaction. V6.0 leader learning, fatigue, reports, medic support, and team behaviours remain active.</p>
 </main>
 <script>
 (() => {
@@ -154,7 +154,7 @@ const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),yellowCount=document.getElementById('yellowCount'),greenCount=document.getElementById('greenCount'),status=document.getElementById('status');
 let soldiers=[],running=true,last=0,clock=0,nextId=1;
 const TEAM_DEFS={blue:{name:'Blue',color:'#63a7ff',x:125,y:105,dx:1},red:{name:'Red',color:'#ff7777',x:W-125,y:H-105,dx:-1},yellow:{name:'Yellow',color:'#ffd166',x:W-125,y:105,dx:-1},green:{name:'Green',color:'#70d6a3',x:125,y:H-105,dx:1}};
-const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set();let teamLimit=4;
+const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set(),createdTeams=new Set(['blue','red']);let teamLimit=4;
 const teamIntel=Object.fromEntries(TEAM_IDS.map(t=>[t,null]));
 const trainingStatus=document.getElementById('trainingStatus');
 const trainingMetrics=document.getElementById('trainingMetrics');
@@ -196,7 +196,7 @@ function makeSoldier(team,x,y){
   loyal:{bravery:rand(.55,.78),speed:rand(41,54),awareness:rand(135,180)},
   independent:{bravery:rand(.5,.75),speed:rand(44,58),awareness:rand(125,175)}
  }[personality];
- return {id:nextId++,team,x,y,vx:0,vy:0,energy:rand(70,100),target:null,
+ return {id:nextId++,team,x,y,vx:0,vy:0,energy:rand(70,100),dissatisfaction:10,factionCheck:rand(9,16),target:null,
   think:rand(0,.2),cooldown:rand(0,1),bravery:profile.bravery,awareness:profile.awareness,
   speed:profile.speed,memory:null,memoryTime:0,helpX:null,helpY:null,helpTime:0,rescuing:false,helpingAllyId:null,
   personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium'};
@@ -212,10 +212,10 @@ function personalityRetreatThreshold(s){
  return 23;
 }
 function reset(){
- soldiers=[];nextId=1;clock=0;retiredTeams.clear();teamLimit=4;
+ soldiers=[];nextId=1;clock=0;retiredTeams.clear();createdTeams.clear();createdTeams.add('blue');createdTeams.add('red');teamLimit=4;
  for(const team of TEAM_IDS){teamIntel[team]=null;helpRequests[team].clear();const selected=(document.getElementById(team+'Start')?.value||(team==='red'?'defend,recover,protect':'advance,concentrate')).split(',');const state=makeLeaderState(team);Object.assign(state,{strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',strategies:selected,timer:3.5,decision:'Starting orders',reason:'Opening combination selected by player'});leaders[team]=state;}
- for(const team of TEAM_IDS){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}
- const types=['Aggressive','Defensive','Balanced','Cautious'];for(const team of TEAM_IDS)leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];status.textContent='Four-team battle running';
+ for(const team of ['blue','red']){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}
+ const types=['Aggressive','Defensive','Balanced','Cautious'];for(const team of TEAM_IDS)leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];status.textContent='Two-team battle running';
 }
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function nearestEnemy(s){
@@ -478,11 +478,64 @@ function updateLeaders(dt){
   setStrategies(state,next,decision,reason);
  }
 }
+function createFaction(founderA,founderB){
+ const available=TEAM_IDS.find(t=>!createdTeams.has(t)&&!retiredTeams.has(t));
+ if(!available||createdTeams.size>=teamLimit)return false;
+ const team=available,d=TEAM_DEFS[team];
+ createdTeams.add(team);
+ teamIntel[team]=null;helpRequests[team].clear();
+ const selected=['advance','concentrate'];
+ const state=makeLeaderState(team);
+ Object.assign(state,{id:founderA.id,strategy:'advance',strategies:selected,timer:3.5,decision:'Faction founded',reason:'Two soldiers agreed to establish a new faction.'});
+ leaders[team]=state;
+ for(const founder of [founderA,founderB]){
+  founder.team=team;founder.dissatisfaction=10;founder.target=null;founder.memory=null;founder.memoryTime=0;
+  founder.helpingAllyId=null;founder.rescuing=false;founder.leader=false;
+ }
+ founderA.leader=true;leaders[team].id=founderA.id;
+ for(let i=0;i<10;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));
+ const types=['Aggressive','Defensive','Balanced','Cautious'];leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];
+ status.textContent=TEAM_DEFS[team].name+' faction formed';
+ return true;
+}
+function updateDissatisfactionAndFactions(dt){
+ for(const s of soldiers){
+  if(s.active===false)continue;
+  const state=leaders[s.team];if(!state)continue;
+  const nearby=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team&&dist(s,a)<125).length;
+  let change=0;
+  if(s.personality==='independent')change+=.035;
+  if((state.leaderType==='Aggressive'&&s.personality==='cautious')||
+     (state.leaderType==='Cautious'&&s.personality==='bold'))change+=.045;
+  if(nearby===0)change+=.075;
+  if(s.energy<30)change+=.035;
+  if(nearby>=2&&s.energy>65&&state.leaderType==='Balanced')change-=.025;
+  s.dissatisfaction=Math.max(0,Math.min(100,(s.dissatisfaction||10)+change*dt));
+  s.factionCheck=(s.factionCheck||0)-dt;
+ }
+ if(createdTeams.size>=teamLimit)return;
+ const ready=soldiers.filter(s=>s.active!==false&&createdTeams.has(s.team)&&
+  s.dissatisfaction>=58&&s.factionCheck<=0&&
+  (s.personality==='independent'||s.dissatisfaction>=76));
+ for(const a of ready){
+  if(a.active===false||!createdTeams.has(a.team))continue;
+  const candidates=ready.filter(b=>b!==a&&b.active!==false&&b.team!==a.team&&
+   dist(a,b)<260&&b.dissatisfaction>=58);
+  if(!candidates.length)continue;
+  const b=candidates[Math.floor(Math.random()*candidates.length)];
+  const agreeA=Math.random()<Math.min(.9,.18+(a.dissatisfaction-58)*.018);
+  const agreeB=Math.random()<Math.min(.9,.18+(b.dissatisfaction-58)*.018);
+  a.factionCheck=rand(12,20);b.factionCheck=rand(12,20);
+  if(agreeA&&agreeB&&createFaction(a,b))return;
+ }
+}
 function update(dt){
  clock+=dt;
+ updateDissatisfactionAndFactions(dt);
  sendStatusReports(dt);
  updateLeaders(dt);
  for(const team of TEAM_IDS){
+  if(!createdTeams.has(team))continue;
   if(teamIntel[team])teamIntel[team].time-=dt;
   const requests=helpRequests[team];
   for(const [id,r] of requests){r.time-=dt;if(r.time<=0)requests.delete(id);}
@@ -525,6 +578,7 @@ function update(dt){
  }
  for(const s of soldiers){
   if(s.active===false)continue;
+  s.dissatisfaction=Math.max(0,Math.min(100,s.dissatisfaction||0));
   s.think-=dt;s.cooldown-=dt;s.memoryTime=Math.max(0,s.memoryTime-dt);
   s.helpTime=Math.max(0,s.helpTime-dt);
   const teamState=leaders[s.team];
@@ -786,14 +840,18 @@ function draw(){
    ctx.restore();
   }
   ctx.strokeStyle='#101722';ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle='#263448';ctx.fillRect(s.x-9,s.y-19,18,3);
+  const dis=Math.max(0,Math.min(100,s.dissatisfaction||0));
+  ctx.fillStyle=dis<35?'#70d6a3':dis<65?'#ffd166':'#ff7777';
+  ctx.fillRect(s.x-9,s.y-19,18*dis/100,3);
   ctx.fillStyle='#263448';ctx.fillRect(s.x-9,s.y-14,18,3);
   ctx.fillStyle=s.energy>45?'#8ee0a0':'#ffd36e';ctx.fillRect(s.x-9,s.y-14,18*Math.max(0,s.energy)/100,3);
   ctx.fillStyle='#263448';ctx.fillRect(s.x-9,s.y-10,18,2);
   ctx.fillStyle='#f4a261';ctx.fillRect(s.x-9,s.y-10,18*Math.max(0,s.fatigue||0)/100,2);
  }
  const counts=Object.fromEntries(TEAM_IDS.map(team=>[team,soldiers.filter(s=>s.active!==false&&s.team===team).length]));
- for(const team of TEAM_IDS)if(counts[team]===0&&!retiredTeams.has(team)){retiredTeams.add(team);teamLimit=Math.max(0,teamLimit-1);}
- const b=counts.blue,r=counts.red;blueCount.textContent='Blue: '+b;redCount.textContent='Red: '+r;yellowCount.textContent='Yellow: '+counts.yellow;greenCount.textContent='Green: '+counts.green;
+ for(const team of TEAM_IDS)if(createdTeams.has(team)&&counts[team]===0&&!retiredTeams.has(team)){retiredTeams.add(team);teamLimit=Math.max(0,teamLimit-1);}
+ const b=counts.blue,r=counts.red;blueCount.textContent='Blue: '+b;redCount.textContent='Red: '+r;yellowCount.textContent=createdTeams.has('yellow')?'Yellow: '+counts.yellow:'Yellow: not formed';greenCount.textContent=createdTeams.has('green')?'Green: '+counts.green:'Green: not formed';
  bluePlan.textContent='Blue leader: '+leaders.blue.strategy[0].toUpperCase()+leaders.blue.strategy.slice(1);
  redPlan.textContent='Red leader: '+leaders.red.strategy[0].toUpperCase()+leaders.red.strategy.slice(1);
  for(const team of TEAM_IDS){
@@ -816,9 +874,9 @@ function draw(){
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('reset').onclick=reset;
-document.getElementById('add').onclick=()=>{for(const team of TEAM_IDS){if(retiredTeams.has(team))continue;const d=TEAM_DEFS[team];for(let i=0;i<5;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}};
+document.getElementById('add').onclick=()=>{for(const team of TEAM_IDS){if(!createdTeams.has(team)||retiredTeams.has(team))continue;const d=TEAM_DEFS[team];for(let i=0;i<5;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}};
 document.getElementById('trainAI').onclick=()=>{
- for(const team of TEAM_IDS)if(!retiredTeams.has(team))trainLeader(team,500);refreshTrainingUI();
+ for(const team of TEAM_IDS)if(createdTeams.has(team)&&!retiredTeams.has(team))trainLeader(team,500);refreshTrainingUI();
  trainingStatus.textContent='Completed 2,000 accelerated practice rounds. All active leaders updated their decision models.';
 };
 document.getElementById('trainBlue').onclick=()=>{
