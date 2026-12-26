@@ -23,6 +23,12 @@ button:hover{background:#2a3b51}
 .dev-row label{font-size:.82rem;font-weight:650}
 .dev-row input{width:76px;background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7px;padding:7px;font:inherit}
 .dev-status{font-size:.78rem;color:#ffd98a;min-height:1em}
+.dev-election-results{border-top:1px solid #665a3d;padding-top:7px;display:grid;gap:6px}
+.dev-election-results strong{font-size:.82rem}
+.dev-election-team{border:1px solid #514a38;border-radius:7px;padding:6px;background:#191a18}
+.dev-election-team-title{font-size:.78rem;font-weight:700;margin-bottom:4px}
+.dev-election-candidate{display:flex;align-items:center;gap:7px;font-size:.78rem;padding:2px 0}
+.dev-election-check{font-size:1rem;font-weight:900;line-height:1}
 .stats{display:flex;gap:6px 12px;flex-wrap:wrap;margin:2px 0;font-size:.82rem}
 .blue{color:#65a9ff}.red{color:#ff8585}
 canvas{width:100%;height:auto;display:block;border:1px solid #34445a;border-radius:10px;background:#172334}
@@ -90,6 +96,10 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   <div class="dev-row">
     <button id="devElection">Trigger election</button>
   </div>
+  <section id="devElectionResults" class="dev-election-results" aria-live="polite">
+    <strong>Election vote breakdown</strong>
+    <p class="note">No election votes recorded yet.</p>
+  </section>
   <div id="devStatus" class="dev-status" aria-live="polite"></div>
 </section>
 <section class="orders">
@@ -247,7 +257,8 @@ function personalityRetreatThreshold(s){
  return 23;
 }
 function reset(){
- soldiers=[];nextId=1;clock=0;retiredTeams.clear();createdTeams.clear();createdTeams.add('blue');createdTeams.add('red');teamLimit=4;
+ soldiers=[];nextId=1;clock=0;retiredTeams.clear();createdTeams.clear();
+ for(const team of TEAM_IDS){leaders[team].lastElectionVotes=null;}createdTeams.add('blue');createdTeams.add('red');teamLimit=4;
  for(const team of TEAM_IDS){teamIntel[team]=null;helpRequests[team].clear();const selected=(document.getElementById(team+'Start')?.value||(team==='red'?'defend,recover,protect':'advance,concentrate')).split(',');const state=makeLeaderState(team);Object.assign(state,{strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',strategies:selected,timer:3.5,decision:'Starting orders',reason:'Opening combination selected by player'});leaders[team]=state;}
  for(const team of ['blue','red']){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}
  const types=['Aggressive','Defensive','Balanced','Cautious'];for(const team of TEAM_IDS)leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];status.textContent='Two-team battle running';
@@ -606,6 +617,7 @@ function startElection(team,starter,living,state){
  scores.set(current.id,1.5); // Small incumbent starting support.
  if(starter.id!==current.id)scores.set(starter.id,(scores.get(starter.id)||0)+1.5);
  for(const voter of living){
+  voter.voteTargetId=null;
   const dissatisfaction=voter.dissatisfaction||0;
   let chance=Math.max(.08,Math.min(.9,.12+(dissatisfaction-30)*.012));
   if(voter.personality==='independent')chance=Math.min(.94,chance+.1);
@@ -614,9 +626,11 @@ function startElection(team,starter,living,state){
   if(choosesChange){
    const candidate=chooseElectionAlternative(voter,alternatives);
    scores.set(candidate.id,(scores.get(candidate.id)||0)+1);
+   voter.voteTargetId=candidate.id;
    voter.voteMark={letter:'B',until:clock+4.5};
   }else{
    scores.set(current.id,(scores.get(current.id)||0)+1);
+   voter.voteTargetId=current.id;
    voter.voteMark={letter:'A',until:clock+4.5};
   }
  }
@@ -625,9 +639,13 @@ function startElection(team,starter,living,state){
   scores.set(current.id,Math.max(0,(scores.get(current.id)||0)-1));
   const candidate=chooseElectionAlternative(starter,alternatives);
   scores.set(candidate.id,(scores.get(candidate.id)||0)+1);
+  starter.voteTargetId=candidate.id;
   starter.voteMark={letter:'B',until:clock+4.5};
  }
- state.election={time:4,starterId:starter.id,currentLeaderId:current.id,scores:Object.fromEntries(scores)};
+ const votes=Object.fromEntries(living.map(s=>[s.id,0]));
+ for(const voter of living){const targetId=voter.voteTargetId;if(targetId!==undefined&&targetId!==null)votes[targetId]=(votes[targetId]||0)+1;}
+ state.lastElectionVotes=null;
+ state.election={time:4,starterId:starter.id,currentLeaderId:current.id,scores:Object.fromEntries(scores),votes};
  state.electionCooldown=15;
  state.decision='Leadership election started';
  state.reason='Soldiers are voting on whether to keep their leader or choose someone new.';
@@ -641,6 +659,7 @@ function updateElections(dt){
   if(state.election){
    state.election.time-=dt;
    if(state.election.time<=0){
+    state.lastElectionVotes={...state.election.votes};
     const living=soldiers.filter(s=>s.active!==false&&s.team===team);
     const valid=living.slice().sort((a,b)=>(state.election.scores[b.id]||0)-(state.election.scores[a.id]||0)||soldierRespect(b)-soldierRespect(a)||a.id-b.id);
     const winner=valid[0];
@@ -976,6 +995,19 @@ function draw(){
    ctx.fillStyle=s.voteMark.letter==='A'?'#8ee0a0':'#ffd166';ctx.font='bold 11px system-ui';ctx.textAlign='center';
    ctx.fillText(s.voteMark.letter,s.x,s.y-24);
   }
+  if(devPanel.classList.contains('open')){
+   const election=leaders[s.team].election;
+   const voteMap=election?election.votes:leaders[s.team].lastElectionVotes;
+   const voteCount=voteMap?(voteMap[s.id]||0):0;
+   if(voteCount>0){
+    ctx.save();ctx.fillStyle=TEAM_DEFS[s.team].color;ctx.font='bold 10px system-ui';ctx.textAlign='center';
+    for(let vote=0;vote<voteCount;vote++){
+     const angle=(-Math.PI/2)+(vote/Math.max(1,voteCount))*Math.PI*2;
+     ctx.fillText('✓',s.x+Math.cos(angle)*12,s.y+Math.sin(angle)*12+3);
+    }
+    ctx.restore();
+   }
+  }
   if(s.leader){
    ctx.beginPath();ctx.arc(s.x,s.y,14,0,Math.PI*2);
    ctx.strokeStyle='#ffd166';ctx.lineWidth=2.5;ctx.stroke();
@@ -1027,16 +1059,36 @@ function draw(){
  const bi=buildLeaderIntel('blue'),ri=buildLeaderIntel('red');
  blueIntelLabel.textContent=`Blue intel: ${bi.count} reports · avg energy ${Math.round(bi.averageEnergy)} · ${bi.threatened} threatened`;
  redIntelLabel.textContent=`Red intel: ${ri.count} reports · avg energy ${Math.round(ri.averageEnergy)} · ${ri.threatened} threatened`;
+ refreshDevElectionResults();
  const surviving=TEAM_IDS.filter(team=>counts[team]>0&&!retiredTeams.has(team));status.textContent=surviving.length<=1?(surviving.length?TEAM_DEFS[surviving[0]].name+' team wins':'No surviving teams')+' — restart to play again':running?'Battle running':'Paused';
 }
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('reset').onclick=reset;
 const devPanel=document.getElementById('devPanel'),devTeam=document.getElementById('devTeam'),devStatus=document.getElementById('devStatus');
+const devElectionResults=document.getElementById('devElectionResults');
+function refreshDevElectionResults(){
+ if(!devElectionResults)return;
+ const selected=devTeam.value;
+ const teams=TEAM_IDS.filter(team=>createdTeams.has(team)&&!retiredTeams.has(team)&&(selected==='all'||selected===team));
+ const sections=[];
+ for(const team of teams){
+  const state=leaders[team],votes=state.election?state.election.votes:state.lastElectionVotes;
+  if(!votes)continue;
+  const entries=Object.entries(votes).map(([id,count])=>({id:Number(id),count:Number(count)||0})).filter(item=>item.count>0).sort((a,b)=>b.count-a.count||a.id-b.id);
+  if(!entries.length)continue;
+  const phase=state.election?' · election in progress':' · last election';
+  sections.push('<div class="dev-election-team"><div class="dev-election-team-title" style="color:'+TEAM_DEFS[team].color+'">'+TEAM_DEFS[team].name+phase+'</div>'+
+   entries.map(item=>'<div class="dev-election-candidate"><span class="dev-election-check" style="color:'+TEAM_DEFS[team].color+'">✓</span><span>Soldier #'+item.id+'</span><strong style="margin-left:auto">'+item.count+' vote'+(item.count===1?'':'s')+'</strong></div>').join('')+'</div>');
+ }
+ devElectionResults.innerHTML='<strong>Election vote breakdown</strong>'+(sections.length?sections.join(''):'<p class="note">No election votes recorded yet for this team selection.</p>');
+}
 document.getElementById('devToggle').onclick=()=>{
  const open=devPanel.classList.toggle('open');
  document.getElementById('devToggle').setAttribute('aria-expanded',String(open));
+ refreshDevElectionResults();
 };
+devTeam.onchange=refreshDevElectionResults;
 document.getElementById('devKill').onclick=()=>{
  const selected=devTeam.value;
  const requested=Math.max(1,Math.min(100,Math.floor(Number(document.getElementById('devKillCount').value)||1)));
