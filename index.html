@@ -17,6 +17,12 @@ p{color:#b8c5d6;line-height:1.35;margin:5px 0}
 .controls{display:flex;flex-wrap:wrap;gap:6px;margin:0}
 button{border:1px solid #43536a;background:#1d2a3a;color:white;padding:7px 10px;border-radius:8px;cursor:pointer;font-weight:600;font-size:.86rem}
 button:hover{background:#2a3b51}
+.dev-panel{display:none;margin:0;padding:10px;border:1px solid #8b7440;border-radius:10px;background:#201f1a}
+.dev-panel.open{display:grid;gap:8px}
+.dev-row{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.dev-row label{font-size:.82rem;font-weight:650}
+.dev-row input{width:76px;background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7px;padding:7px;font:inherit}
+.dev-status{font-size:.78rem;color:#ffd98a;min-height:1em}
 .stats{display:flex;gap:6px 12px;flex-wrap:wrap;margin:2px 0;font-size:.82rem}
 .blue{color:#65a9ff}.red{color:#ff8585}
 canvas{width:100%;height:auto;display:block;border:1px solid #34445a;border-radius:10px;background:#172334}
@@ -58,7 +64,29 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <button id="toggle">Pause</button>
 <button id="reset">Restart battle</button>
 <button id="add">Add 5 soldiers to each active team</button>
+<button id="devToggle" aria-expanded="false">Dev Tools</button>
 </div>
+<section id="devPanel" class="dev-panel" aria-label="Developer tools">
+  <strong>Developer Tools</strong>
+  <p class="note">Trigger test events without waiting for normal AI decisions.</p>
+  <div class="dev-row">
+    <label for="devTeam">Team</label>
+    <select id="devTeam">
+      <option value="all">All active teams</option>
+      <option value="blue">Blue</option><option value="red">Red</option>
+      <option value="yellow">Yellow</option><option value="green">Green</option>
+    </select>
+  </div>
+  <div class="dev-row">
+    <label for="devKillCount">Number to eliminate</label>
+    <input id="devKillCount" type="number" min="1" max="100" value="1">
+    <button id="devKill">Eliminate soldiers</button>
+  </div>
+  <div class="dev-row">
+    <button id="devElection">Trigger election</button>
+  </div>
+  <div id="devStatus" class="dev-status" aria-live="polite"></div>
+</section>
 <section class="orders">
   <h2>Starting strategy combinations</h2>
   <p class="note">Choose each team's opening combination, then press Restart battle to apply changes. Once the battle starts, its leader can change the active strategies.</p>
@@ -999,6 +1027,35 @@ function draw(){
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('reset').onclick=reset;
+const devPanel=document.getElementById('devPanel'),devTeam=document.getElementById('devTeam'),devStatus=document.getElementById('devStatus');
+document.getElementById('devToggle').onclick=()=>{
+ const open=devPanel.classList.toggle('open');
+ document.getElementById('devToggle').setAttribute('aria-expanded',String(open));
+};
+document.getElementById('devKill').onclick=()=>{
+ const selected=devTeam.value;
+ const requested=Math.max(1,Math.min(100,Math.floor(Number(document.getElementById('devKillCount').value)||1)));
+ const pool=soldiers.filter(s=>s.active!==false&&(selected==='all'||s.team===selected));
+ if(!pool.length){devStatus.textContent='No living soldiers found for that selection.';return;}
+ for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]];}
+ const victims=pool.slice(0,Math.min(requested,pool.length));
+ for(const victim of victims)eliminateSoldier(victim,null);
+ devStatus.textContent='Eliminated '+victims.length+' soldier'+(victims.length===1?'':'s')+'.';
+};
+document.getElementById('devElection').onclick=()=>{
+ const selected=devTeam.value;
+ const teams=TEAM_IDS.filter(team=>createdTeams.has(team)&&!retiredTeams.has(team)&&(selected==='all'||selected===team));
+ let started=0,skipped=0;
+ for(const team of teams){
+  const state=leaders[team],living=soldiers.filter(s=>s.active!==false&&s.team===team);
+  if(state.election||living.length<2){skipped++;continue;}
+  const leader=living.find(s=>s.id===state.id);
+  if(!leader){skipped++;continue;}
+  const starter=living.filter(s=>s!==leader).sort((a,b)=>(b.dissatisfaction||0)-(a.dissatisfaction||0))[0]||living[0];
+  if(startElection(team,starter,living,state))started++;else skipped++;
+ }
+ devStatus.textContent=started+' election'+(started===1?'':'s')+' started'+(skipped?' · '+skipped+' team(s) skipped':'')+'.';
+};
 document.getElementById('add').onclick=()=>{for(const team of TEAM_IDS){if(!createdTeams.has(team)||retiredTeams.has(team))continue;const d=TEAM_DEFS[team];for(let i=0;i<5;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}};
 document.getElementById('trainAI').onclick=()=>{
  for(const team of TEAM_IDS)if(createdTeams.has(team)&&!retiredTeams.has(team))trainLeader(team,500);refreshTrainingUI();
