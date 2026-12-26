@@ -559,7 +559,7 @@ function updateDissatisfactionAndFactions(dt){
  }
 }
 function chooseElectionAlternative(voter,candidates){
- const weighted=candidates.map(candidate=>({candidate,weight:1+soldierRespect(candidate)*.035+(candidate.personality===voter.personality?.35:0)+Math.random()*.8}));
+ const weighted=candidates.map(candidate=>({candidate,weight:1+soldierRespect(candidate)*.035+((candidate.personality===voter.personality ? .35 : 0))+Math.random()*.8}));
  const total=weighted.reduce((sum,item)=>sum+item.weight,0);
  let roll=Math.random()*total;
  for(const item of weighted){roll-=item.weight;if(roll<=0)return item.candidate;}
