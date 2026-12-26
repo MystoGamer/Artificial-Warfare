@@ -1,4 +1,4 @@
-!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -157,6 +157,7 @@ const blueCount=document.getElementById('blueCount'),redCount=document.getElemen
 let soldiers=[],running=true,last=0,clock=0,nextId=1;
 const TEAM_DEFS={blue:{name:'Blue',color:'#63a7ff',x:125,y:105,dx:1},red:{name:'Red',color:'#ff7777',x:W-125,y:H-105,dx:-1},yellow:{name:'Yellow',color:'#ffd166',x:W-125,y:105,dx:-1},green:{name:'Green',color:'#70d6a3',x:125,y:H-105,dx:1}};
 const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set(),createdTeams=new Set(['blue','red']);let teamLimit=4;
+const rand=(a,b)=>a+Math.random()*(b-a);
 const teamIntel=Object.fromEntries(TEAM_IDS.map(t=>[t,null]));
 const trainingStatus=document.getElementById('trainingStatus');
 const trainingMetrics=document.getElementById('trainingMetrics');
@@ -187,7 +188,6 @@ const leaderProfiles={
  Cautious:{bias:'cautious',description:'Avoids unnecessary risk and values team readiness.'}
 };
 const strategyNames={advance:'Advance',defend:'Defend',regroup:'Regroup',recover:'Recover',protect:'Protect Leader',concentrate:'Concentrate',spread:'Spread Out',aggressive:'Aggressive',cautious:'Cautious',medics:'Medics'};
-const rand=(a,b)=>a+Math.random()*(b-a);
 function makeSoldier(team,x,y){
  const traits=['bold','steady','cautious','loyal','independent'];
  const personality=traits[Math.floor(Math.random()*traits.length)];
