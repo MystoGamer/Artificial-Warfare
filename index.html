@@ -102,6 +102,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   <article class="leader-card blue-card">
     <h2>Blue leader</h2>
     <div id="blueLeaderType">Personality: Balanced</div>
+    <div id="blueLeaderRespect" class="note">Respect: 10</div>
     <div id="blueLeaderTraits" class="note">Prefers flexible decisions</div>
     <div><strong>Active strategies:</strong> <span id="blueStrategies">Advance + Concentrate</span></div>
     <div><strong>Last decision:</strong> <span id="blueDecision">Starting orders</span></div>
@@ -112,6 +113,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   <article class="leader-card red-card">
     <h2>Red leader</h2>
     <div id="redLeaderType">Personality: Balanced</div>
+    <div id="redLeaderRespect" class="note">Respect: 10</div>
     <div id="redLeaderTraits" class="note">Prefers flexible decisions</div>
     <div><strong>Active strategies:</strong> <span id="redStrategies">Defend + Recover + Protect Leader</span></div>
     <div><strong>Last decision:</strong> <span id="redDecision">Starting orders</span></div>
@@ -119,8 +121,8 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
     <div><strong>Memory:</strong> <span id="redMemory">No lessons yet</span></div>
     <div><strong>Suggestions:</strong> <span id="redSuggestions">Waiting for reports</span></div>
   </article>
-  <article class="leader-card" style="border-left:3px solid #ffd166"><h2>Yellow leader</h2><div id="yellowLeaderType">Personality: Balanced</div><div id="yellowLeaderTraits" class="note"></div><div><strong>Active strategies:</strong> <span id="yellowStrategies"></span></div><div><strong>Last decision:</strong> <span id="yellowDecision"></span></div><div><strong>Reason:</strong> <span id="yellowReason"></span></div><div><strong>Memory:</strong> <span id="yellowMemory"></span></div><div><strong>Suggestions:</strong> <span id="yellowSuggestions"></span></div></article>
-  <article class="leader-card" style="border-left:3px solid #70d6a3"><h2>Green leader</h2><div id="greenLeaderType">Personality: Balanced</div><div id="greenLeaderTraits" class="note"></div><div><strong>Active strategies:</strong> <span id="greenStrategies"></span></div><div><strong>Last decision:</strong> <span id="greenDecision"></span></div><div><strong>Reason:</strong> <span id="greenReason"></span></div><div><strong>Memory:</strong> <span id="greenMemory"></span></div><div><strong>Suggestions:</strong> <span id="greenSuggestions"></span></div></article>
+  <article class="leader-card" style="border-left:3px solid #ffd166"><h2>Yellow leader</h2><div id="yellowLeaderType">Personality: Balanced</div><div id="yellowLeaderRespect" class="note">Respect: 10</div><div id="yellowLeaderTraits" class="note"></div><div><strong>Active strategies:</strong> <span id="yellowStrategies"></span></div><div><strong>Last decision:</strong> <span id="yellowDecision"></span></div><div><strong>Reason:</strong> <span id="yellowReason"></span></div><div><strong>Memory:</strong> <span id="yellowMemory"></span></div><div><strong>Suggestions:</strong> <span id="yellowSuggestions"></span></div></article>
+  <article class="leader-card" style="border-left:3px solid #70d6a3"><h2>Green leader</h2><div id="greenLeaderType">Personality: Balanced</div><div id="greenLeaderRespect" class="note">Respect: 10</div><div id="greenLeaderTraits" class="note"></div><div><strong>Active strategies:</strong> <span id="greenStrategies"></span></div><div><strong>Last decision:</strong> <span id="greenDecision"></span></div><div><strong>Reason:</strong> <span id="greenReason"></span></div><div><strong>Memory:</strong> <span id="greenMemory"></span></div><div><strong>Suggestions:</strong> <span id="greenSuggestions"></span></div></article>
 </section>
 <div class="stats">
 <span class="blue" id="blueCount">Blue: 14</span>
@@ -177,7 +179,7 @@ const makeLeaderState=t=>({id:null,strategy:t==='red'?'defend':'advance',strateg
 const leaders=Object.fromEntries(TEAM_IDS.map(t=>[t,makeLeaderState(t)]));
 const bluePlan=document.getElementById('bluePlan'),redPlan=document.getElementById('redPlan');
 const blueIntelLabel=document.getElementById('blueIntel'),redIntelLabel=document.getElementById('redIntel');
-const leaderUI=Object.fromEntries(TEAM_IDS.map(team=>[team,{type:document.getElementById(team+'LeaderType'),traits:document.getElementById(team+'LeaderTraits'),strategies:document.getElementById(team+'Strategies'),decision:document.getElementById(team+'Decision'),reason:document.getElementById(team+'Reason'),memory:document.getElementById(team+'Memory'),suggestions:document.getElementById(team+'Suggestions')}]));
+const leaderUI=Object.fromEntries(TEAM_IDS.map(team=>[team,{type:document.getElementById(team+'LeaderType'),respect:document.getElementById(team+'LeaderRespect'),traits:document.getElementById(team+'LeaderTraits'),strategies:document.getElementById(team+'Strategies'),decision:document.getElementById(team+'Decision'),reason:document.getElementById(team+'Reason'),memory:document.getElementById(team+'Memory'),suggestions:document.getElementById(team+'Suggestions')}]));
 const leaderProfiles={
  Aggressive:{bias:'aggressive',description:'Favours pressure and decisive advances.'},
  Defensive:{bias:'defensive',description:'Favours protection, recovery, and stable positions.'},
@@ -196,7 +198,7 @@ function makeSoldier(team,x,y){
   loyal:{bravery:rand(.55,.78),speed:rand(41,54),awareness:rand(135,180)},
   independent:{bravery:rand(.5,.75),speed:rand(44,58),awareness:rand(125,175)}
  }[personality];
- return {id:nextId++,team,x,y,vx:0,vy:0,energy:rand(70,100),dissatisfaction:10,factionCheck:rand(9,16),target:null,
+ return {id:nextId++,team,x,y,vx:0,vy:0,energy:rand(70,100),dissatisfaction:10,factionCheck:rand(9,16),respectStats:{teamwork:0,combat:0,decisions:0,thinking:0},target:null,
   think:rand(0,.2),cooldown:rand(0,1),bravery:profile.bravery,awareness:profile.awareness,
   speed:profile.speed,memory:null,memoryTime:0,helpX:null,helpY:null,helpTime:0,rescuing:false,helpingAllyId:null,
   personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium'};
@@ -217,6 +219,9 @@ function reset(){
  for(const team of ['blue','red']){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}
  const types=['Aggressive','Defensive','Balanced','Cautious'];for(const team of TEAM_IDS)leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];status.textContent='Two-team battle running';
 }
+function soldierRespect(s){const r=s.respectStats||{};return Math.round(Math.min(100,10+Math.min(25,(r.teamwork||0)*6)+Math.min(20,(r.combat||0)*3.3)+Math.min(25,(r.decisions||0)*2.5)+Math.min(20,(r.thinking||0)*2)));}
+function mostRespectedSoldier(list){return [...list].sort((a,b)=>soldierRespect(b)-soldierRespect(a)||(b.respectStats?.decisions||0)-(a.respectStats?.decisions||0)||a.id-b.id)[0]||null;}
+function eliminateSoldier(victim,killer){if(!victim||victim.active===false)return;victim.active=false;if(killer&&killer.team!==victim.team){killer.respectStats=killer.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};killer.respectStats.combat=(killer.respectStats.combat||0)+1;}}
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function nearestEnemy(s){
  let best=null,bd=s.awareness;
@@ -364,7 +369,7 @@ function updateLeaders(dt){
   const state=leaders[team],intel=buildLeaderIntel(team);
   const living=soldiers.filter(s=>s.active!==false&&s.team===team);
   let leader=living.find(s=>s.id===state.id);
-  if(!leader){leader=living[0]||null;state.id=leader?leader.id:null;}
+  if(!leader&&living.length){leader=mostRespectedSoldier(living);state.id=leader.id;for(const member of living)member.dissatisfaction=10;state.decision='Leadership succession';state.reason='The previous leader was eliminated; the most respected living soldier took command.';}
   for(const s of living)s.leader=false;
   if(leader)leader.leader=true;
   if(!leader){state.strategy='defeated';state.strategies=[];continue;}
@@ -599,6 +604,7 @@ function update(dt){
   }
   if(s.helpingAllyId!==null){
    const ally=soldiers.find(u=>u.id===s.helpingAllyId);
+   if(ally&&ally.active!==false&&dist(s,ally)<65&&ally.energy<55){s.respectStats=s.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};s.respectStats.teamwork+=dt*.7;}
    const request=ally?helpRequests[s.team].get(ally.id):null;
    if(!ally || ally.active===false || !request || (ally.energy>48 && nearestEnemy(ally)===null)){
     if(request)request.helpers=request.helpers.filter(id=>id!==s.id);
@@ -608,8 +614,10 @@ function update(dt){
    }
   }
   if(s.think<=0){
+   s.respectStats=s.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};
    const seen=(regrouping||s.isMedic)?null:nearestEnemy(s);
    if(seen){
+    s.respectStats.thinking+=.025;
     s.target=seen;s.memory={x:seen.x,y:seen.y};s.memoryTime=5.5;
     teamIntel[s.team]={x:seen.x,y:seen.y,time:7.5};
     // Send a local help signal: nearby allies learn the sighting.
@@ -667,7 +675,7 @@ function update(dt){
     }else if(threatDistance<38 && s.cooldown<=0){
      // Briefly defend itself when an opponent gets right beside it.
      threat.energy-=rand(4,6);s.energy=Math.min(100,s.energy+0.8);s.cooldown=rand(.75,1.1);
-     if(threat.energy<=0)threat.active=false;
+     if(threat.energy<=0)eliminateSoldier(threat,s);
      if(leader&&leader!==s){const lx=leader.x-s.x,ly=leader.y-s.y,ld=Math.hypot(lx,ly)||1;ax+=lx/ld*.35;ay+=ly/ld*.35;}
     }else{
      // Keep some distance while edging toward the leader.
@@ -681,13 +689,13 @@ function update(dt){
   }else if(target){
    teamIntel[s.team]={x:target.x,y:target.y,time:7.5};
    const dx=target.x-s.x,dy=target.y-s.y,d=Math.hypot(dx,dy)||1;
-   if(low){ax=-dx/d;ay=-dy/d;}
+   if(low){ax=-dx/d;ay=-dy/d;s.respectStats=s.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};s.respectStats.decisions+=.018;}
    else if(d>30){ax=dx/d;ay=dy/d;}
    else if(s.cooldown<=0){
     target.energy-=rand(5,8);
     s.energy=Math.min(100,s.energy+1.2);
     s.cooldown=rand(.62,1.05);
-    if(target.energy<=0)target.active=false;
+    if(target.energy<=0)eliminateSoldier(target,s);
    }
   }else{
    // Medics move toward a teammate who needs recovery and avoid seeking engagements.
@@ -858,6 +866,8 @@ function draw(){
   const state=leaders[team],ui=leaderUI[team];
   if(!ui)continue;
   ui.type.textContent='Personality: '+state.leaderType;
+  const currentLeader=soldiers.find(s=>s.active!==false&&s.team===team&&s.id===state.id);
+  if(ui.respect)ui.respect.textContent='Respect: '+(currentLeader?soldierRespect(currentLeader):'—')+' / 100';
   ui.traits.textContent=leaderProfiles[state.leaderType]?.description||'Adapts to the situation.';
   ui.strategies.textContent=(state.strategies||[]).map(x=>strategyNames[x]||x).join(' + ')||'None';
   ui.decision.textContent=state.decision||'No change yet';
