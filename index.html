@@ -175,7 +175,7 @@ try{
  }
 }catch(error){/* Keep fresh models if saved data is unavailable. */}
 const helpRequests=Object.fromEntries(TEAM_IDS.map(t=>[t,new Map()]));
-const makeLeaderState=t=>({id:null,strategy:t==='red'?'defend':'advance',strategies:t==='red'?['defend','recover','protect']:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'});
+const makeLeaderState=t=>({id:null,strategy:t==='red'?'defend':'advance',strategies:t==='red'?['defend','recover','protect']:['advance','concentrate'],leaderType:'Balanced',timer:0,regroupElapsed:0,regroupCooldown:0,election:null,electionCooldown:0,electionAttemptTimer:rand(2,5),reports:{},decision:'Starting orders',reason:'Opening plan selected by player',memory:[],lastEvaluation:null,suggestionSummary:'Waiting for reports'});
 const leaders=Object.fromEntries(TEAM_IDS.map(t=>[t,makeLeaderState(t)]));
 const bluePlan=document.getElementById('bluePlan'),redPlan=document.getElementById('redPlan');
 const blueIntelLabel=document.getElementById('blueIntel'),redIntelLabel=document.getElementById('redIntel');
@@ -558,11 +558,98 @@ function updateDissatisfactionAndFactions(dt){
   if(agreeA&&agreeB&&createFaction(a,b))return;
  }
 }
+function chooseElectionAlternative(voter,candidates){
+ const weighted=candidates.map(candidate=>({candidate,weight:1+soldierRespect(candidate)*.035+(candidate.personality===voter.personality?.35:0)+Math.random()*.8}));
+ const total=weighted.reduce((sum,item)=>sum+item.weight,0);
+ let roll=Math.random()*total;
+ for(const item of weighted){roll-=item.weight;if(roll<=0)return item.candidate;}
+ return weighted[weighted.length-1].candidate;
+}
+function startElection(team,starter,living,state){
+ const current=living.find(s=>s.id===state.id);
+ const alternatives=living.filter(s=>s!==current);
+ if(!current||!alternatives.length)return false;
+ const scores=new Map(living.map(s=>[s.id,0]));
+ scores.set(current.id,1.5); // Small incumbent starting support.
+ if(starter.id!==current.id)scores.set(starter.id,(scores.get(starter.id)||0)+1.5);
+ for(const voter of living){
+  const dissatisfaction=voter.dissatisfaction||0;
+  let chance=Math.max(.08,Math.min(.9,.12+(dissatisfaction-30)*.012));
+  if(voter.personality==='independent')chance=Math.min(.94,chance+.1);
+  if(voter.id===starter.id)chance=Math.max(chance,.8);
+  const choosesChange=Math.random()<chance;
+  if(choosesChange){
+   const candidate=chooseElectionAlternative(voter,alternatives);
+   scores.set(candidate.id,(scores.get(candidate.id)||0)+1);
+   voter.voteMark={letter:'B',until:clock+4.5};
+  }else{
+   scores.set(current.id,(scores.get(current.id)||0)+1);
+   voter.voteMark={letter:'A',until:clock+4.5};
+  }
+ }
+ // The starter's vote is always a vote for change.
+ if(starter.voteMark?.letter!=='B'){
+  scores.set(current.id,Math.max(0,(scores.get(current.id)||0)-1));
+  const candidate=chooseElectionAlternative(starter,alternatives);
+  scores.set(candidate.id,(scores.get(candidate.id)||0)+1);
+  starter.voteMark={letter:'B',until:clock+4.5};
+ }
+ state.election={time:4,starterId:starter.id,currentLeaderId:current.id,scores:Object.fromEntries(scores)};
+ state.electionCooldown=15;
+ state.decision='Leadership election started';
+ state.reason='Soldiers are voting on whether to keep their leader or choose someone new.';
+ return true;
+}
+function updateElections(dt){
+ for(const team of TEAM_IDS){
+  if(!createdTeams.has(team))continue;
+  const state=leaders[team];
+  state.electionCooldown=Math.max(0,(state.electionCooldown||0)-dt);
+  if(state.election){
+   state.election.time-=dt;
+   if(state.election.time<=0){
+    const living=soldiers.filter(s=>s.active!==false&&s.team===team);
+    const valid=living.slice().sort((a,b)=>(state.election.scores[b.id]||0)-(state.election.scores[a.id]||0)||soldierRespect(b)-soldierRespect(a)||a.id-b.id);
+    const winner=valid[0];
+    if(winner){
+     const previous=living.find(s=>s.id===state.id);
+     state.id=winner.id;
+     if(previous!==winner){
+      for(const member of living)member.dissatisfaction=10;
+      state.decision='New leader elected';
+      state.reason='The soldier with the most election support was chosen; team dissatisfaction reset to 10.';
+     }else{
+      state.decision='Leader retained by election';
+      state.reason='The current leader received the most support and remains in command.';
+     }
+    }
+    state.election=null;
+   }
+   continue;
+  }
+  if(state.electionCooldown>0)continue;
+  state.electionAttemptTimer=(state.electionAttemptTimer||0)-dt;
+  if(state.electionAttemptTimer>0)continue;
+  state.electionAttemptTimer=rand(1.5,3);
+  const living=soldiers.filter(s=>s.active!==false&&s.team===team);
+  const current=living.find(s=>s.id===state.id);
+  if(!current||living.length<3)continue;
+  const dissatisfied=living.filter(s=>(s.dissatisfaction||0)>=50);
+  if(!dissatisfied.length)continue;
+  const starter=dissatisfied.slice().sort((a,b)=>(b.dissatisfaction||0)-(a.dissatisfaction||0))[0];
+  const chance=Math.min(.45,.08+((starter.dissatisfaction||50)-50)*.012);
+  if(Math.random()<chance)startElection(team,starter,living,state);
+ }
+ for(const s of soldiers){
+  if(s.voteMark&&s.voteMark.until<=clock)s.voteMark=null;
+ }
+}
 function update(dt){
  clock+=dt;
  updateDissatisfactionAndFactions(dt);
  sendStatusReports(dt);
  updateLeaders(dt);
+ updateElections(dt);
  for(const team of TEAM_IDS){
   if(!createdTeams.has(team))continue;
   if(teamIntel[team])teamIntel[team].time-=dt;
@@ -851,6 +938,10 @@ function draw(){
   if(s.target&&s.target.active!==false){
    ctx.strokeStyle=TEAM_DEFS[s.team].color+'55';
    ctx.beginPath();ctx.moveTo(s.x,s.y);ctx.lineTo(s.target.x,s.target.y);ctx.stroke();
+  }
+  if(s.voteMark&&s.voteMark.until>clock){
+   ctx.fillStyle=s.voteMark.letter==='A'?'#8ee0a0':'#ffd166';ctx.font='bold 11px system-ui';ctx.textAlign='center';
+   ctx.fillText(s.voteMark.letter,s.x,s.y-24);
   }
   if(s.leader){
    ctx.beginPath();ctx.arc(s.x,s.y,14,0,Math.PI*2);
