@@ -91,7 +91,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   <h2>V6.0 — Leader AI Training Center</h2>
   <p class="note">Train the leaders in separate practice scenarios. Training updates their decision model; live battles also provide feedback.</p>
   <div class="training-actions">
-    <button id="trainAI">Train all leaders · 2,000 practice rounds</button>
+    <button id="trainAI">Train all active leaders · 500 rounds each</button>
     <button id="trainBlue">Train Blue · 500 rounds</button>
     <button id="trainRed">Train Red · 500 rounds</button>
   </div>
@@ -519,7 +519,7 @@ function updateDissatisfactionAndFactions(dt){
   (s.personality==='independent'||s.dissatisfaction>=76));
  for(const a of ready){
   if(a.active===false||!createdTeams.has(a.team))continue;
-  const candidates=ready.filter(b=>b!==a&&b.active!==false&&b.team!==a.team&&
+  const candidates=ready.filter(b=>b!==a&&b.active!==false&&
    dist(a,b)<260&&b.dissatisfaction>=58);
   if(!candidates.length)continue;
   const b=candidates[Math.floor(Math.random()*candidates.length)];
@@ -877,7 +877,7 @@ document.getElementById('reset').onclick=reset;
 document.getElementById('add').onclick=()=>{for(const team of TEAM_IDS){if(!createdTeams.has(team)||retiredTeams.has(team))continue;const d=TEAM_DEFS[team];for(let i=0;i<5;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}};
 document.getElementById('trainAI').onclick=()=>{
  for(const team of TEAM_IDS)if(createdTeams.has(team)&&!retiredTeams.has(team))trainLeader(team,500);refreshTrainingUI();
- trainingStatus.textContent='Completed 2,000 accelerated practice rounds. All active leaders updated their decision models.';
+ trainingStatus.textContent='Completed 500 accelerated practice rounds for each active leader. Their decision models were updated.';
 };
 document.getElementById('trainBlue').onclick=()=>{
  trainLeader('blue',500);refreshTrainingUI();
