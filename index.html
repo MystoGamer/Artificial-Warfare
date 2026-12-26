@@ -503,6 +503,21 @@ function createFaction(founderA,founderB){
  status.textContent=TEAM_DEFS[team].name+' faction formed';
  return true;
 }
+function personalityDecisionFit(s,state){
+ const active=state.strategies||[state.strategy];
+ const aggressive=active.includes('advance')||active.includes('aggressive');
+ const defensive=active.includes('defend')||active.includes('regroup')||active.includes('recover')||active.includes('protect');
+ let fit=0;
+ if(s.personality==='bold')fit+=aggressive?1:defensive?-.9:0;
+ else if(s.personality==='cautious')fit+=defensive?1:aggressive?-.8:0;
+ else if(s.personality==='steady')fit+=.35;
+ else if(s.personality==='loyal')fit+=active.includes('protect')?.9:.15;
+ else if(s.personality==='independent')fit-=.15;
+ if(state.leaderType==='Aggressive'&&aggressive)fit+=.25;
+ if(state.leaderType==='Defensive'&&defensive)fit+=.25;
+ if(state.leaderType==='Cautious'&&defensive)fit+=.2;
+ return Math.max(-1,Math.min(1,fit));
+}
 function updateDissatisfactionAndFactions(dt){
  for(const s of soldiers){
   if(s.active===false)continue;
@@ -510,11 +525,20 @@ function updateDissatisfactionAndFactions(dt){
   const nearby=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team&&dist(s,a)<125).length;
   let change=0;
   if(s.personality==='independent')change+=.035;
-  if((state.leaderType==='Aggressive'&&s.personality==='cautious')||
-     (state.leaderType==='Cautious'&&s.personality==='bold'))change+=.045;
   if(nearby===0)change+=.075;
   if(s.energy<30)change+=.035;
   if(nearby>=2&&s.energy>65&&state.leaderType==='Balanced')change-=.025;
+  const decisionKey=(state.decision||'')+'|'+(state.strategies||[]).slice().sort().join(',');
+  if(s.lastLeaderDecisionKey!==decisionKey){
+   s.lastLeaderDecisionKey=decisionKey;
+   const fit=personalityDecisionFit(s,state);
+   // A decision that clashes with a soldier's personality causes a larger,
+   // immediate reaction; compatible decisions gradually rebuild confidence.
+   if(fit<-.55)s.dissatisfaction=Math.min(100,(s.dissatisfaction||10)+3.2);
+   else if(fit<-.1)s.dissatisfaction=Math.min(100,(s.dissatisfaction||10)+1.8);
+   else if(fit>.65)s.dissatisfaction=Math.max(0,(s.dissatisfaction||10)-.65);
+   else if(fit>.2)s.dissatisfaction=Math.max(0,(s.dissatisfaction||10)-.25);
+  }
   s.dissatisfaction=Math.max(0,Math.min(100,(s.dissatisfaction||10)+change*dt));
   s.factionCheck=(s.factionCheck||0)-dt;
  }
