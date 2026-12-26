@@ -49,8 +49,8 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <body>
 <main>
 <header class="topbar">
-<h1>Individual Soldier AI — V6.0</h1>
-<p>Starting orders, autonomous leaders, personalities, and medic support.</p>
+<h1>Artificial Warfare — V0.9.0</h1>
+<p>Four rival teams, autonomous leaders, trainable strategy models, and individual soldier AI.</p>
 </header>
 <div class="dashboard">
 <aside class="control-panel">
@@ -91,12 +91,12 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   <h2>V6.0 — Leader AI Training Center</h2>
   <p class="note">Train the leaders in separate practice scenarios. Training updates their decision model; live battles also provide feedback.</p>
   <div class="training-actions">
-    <button id="trainAI">Train both leaders · 1,000 practice rounds</button>
+    <button id="trainAI">Train all leaders · 2,000 practice rounds</button>
     <button id="trainBlue">Train Blue · 500 rounds</button>
     <button id="trainRed">Train Red · 500 rounds</button>
   </div>
   <div id="trainingStatus" class="training-status">Learning models ready · no practice rounds completed yet.</div>
-  <div id="trainingMetrics" class="training-metrics">Blue: 0 practice rounds · Red: 0 practice rounds</div>
+  <div id="trainingMetrics" class="training-metrics">Blue, Red, Yellow, and Green: 0 practice rounds</div>
 </section>
 <section class="leader-grid">
   <article class="leader-card blue-card">
@@ -819,7 +819,7 @@ document.getElementById('reset').onclick=reset;
 document.getElementById('add').onclick=()=>{for(const team of TEAM_IDS){if(retiredTeams.has(team))continue;const d=TEAM_DEFS[team];for(let i=0;i<5;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}};
 document.getElementById('trainAI').onclick=()=>{
  for(const team of TEAM_IDS)if(!retiredTeams.has(team))trainLeader(team,500);refreshTrainingUI();
- trainingStatus.textContent='Completed 1,000 accelerated practice rounds. Both leaders updated their decision models.';
+ trainingStatus.textContent='Completed 2,000 accelerated practice rounds. All active leaders updated their decision models.';
 };
 document.getElementById('trainBlue').onclick=()=>{
  trainLeader('blue',500);refreshTrainingUI();
