@@ -96,6 +96,27 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   <div class="dev-row">
     <button id="devElection">Trigger election</button>
   </div>
+  <div class="dev-election-results">
+    <strong>Create new team</strong>
+    <div class="dev-row">
+      <label for="devNewTeamCount">Starting population (blank = 12)</label>
+      <input id="devNewTeamCount" type="number" min="1" max="100" placeholder="12">
+      <button id="devCreateTeam">Create team</button>
+    </div>
+  </div>
+  <div class="dev-election-results">
+    <strong>Add soldiers to team</strong>
+    <div class="dev-row">
+      <label for="devAddTeam">Team</label>
+      <select id="devAddTeam">
+        <option value="blue">Blue</option><option value="red">Red</option>
+        <option value="yellow">Yellow</option><option value="green">Green</option>
+      </select>
+      <label for="devAddCount">Soldiers</label>
+      <input id="devAddCount" type="number" min="1" max="100" value="5">
+      <button id="devAddSoldiers">Add soldiers</button>
+    </div>
+  </div>
   <section id="devElectionResults" class="dev-election-results" aria-live="polite">
     <strong>Election vote breakdown</strong>
     <p class="note">No election votes recorded yet.</p>
@@ -546,6 +567,25 @@ function createFaction(founderA,founderB){
  const types=['Aggressive','Defensive','Balanced','Cautious'];leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];
  status.textContent=TEAM_DEFS[team].name+' faction formed';
  return true;
+}
+function createDevTeam(population){
+ const available=TEAM_IDS.find(t=>!createdTeams.has(t)&&!retiredTeams.has(t));
+ if(!available||createdTeams.size>=teamLimit)return {ok:false,reason:'No team slots or unused team colors remain.'};
+ const team=available,d=TEAM_DEFS[team];
+ createdTeams.add(team);teamIntel[team]=null;helpRequests[team].clear();
+ const state=makeLeaderState(team);
+ Object.assign(state,{strategy:'advance',strategies:['advance','concentrate'],timer:3.5,decision:'Team created in Dev Hub',reason:'A developer-created faction is beginning with a fresh leader.'});
+ leaders[team]=state;
+ const members=[];
+ for(let i=0;i<population;i++)members.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));
+ const leader=members[0];
+ if(leader){leader.leader=true;state.id=leader.id;}
+ const types=['Aggressive','Defensive','Balanced','Cautious'];
+ state.leaderType=types[Math.floor(Math.random()*types.length)];
+ soldiers.push(...members);
+ if(typeof refreshDevTeamOptions==='function')refreshDevTeamOptions();
+ status.textContent=TEAM_DEFS[team].name+' team created in Dev Hub';
+ return {ok:true,team,count:population};
 }
 function personalityDecisionFit(s,state){
  const active=state.strategies||[state.strategy];
@@ -1070,6 +1110,20 @@ document.getElementById('toggle').onclick=()=>{running=!running;document.getElem
 document.getElementById('reset').onclick=reset;
 const devPanel=document.getElementById('devPanel'),devTeam=document.getElementById('devTeam'),devStatus=document.getElementById('devStatus');
 const devElectionResults=document.getElementById('devElectionResults');
+const devAddTeam=document.getElementById('devAddTeam');
+function refreshDevTeamOptions(){
+ if(!devAddTeam)return;
+ for(const option of devAddTeam.options){
+  const team=option.value;
+  const available=createdTeams.has(team)&&!retiredTeams.has(team)&&soldiers.some(s=>s.active!==false&&s.team===team);
+  option.disabled=!available;
+  option.hidden=!available;
+ }
+ if(devAddTeam.selectedOptions.length&&devAddTeam.selectedOptions[0].disabled){
+  const next=[...devAddTeam.options].find(option=>!option.disabled);
+  if(next)devAddTeam.value=next.value;
+ }
+}
 function electionCandidateColor(id){return 'hsl('+((Number(id)*137.508)%360)+', 90%, 68%)';}
 function refreshDevElectionResults(){
  if(!devElectionResults)return;
@@ -1093,6 +1147,23 @@ document.getElementById('devToggle').onclick=()=>{
  refreshDevElectionResults();
 };
 devTeam.onchange=refreshDevElectionResults;
+document.getElementById('devCreateTeam').onclick=()=>{
+ const raw=document.getElementById('devNewTeamCount').value.trim();
+ const population=raw===''?12:Math.max(1,Math.min(100,Math.floor(Number(raw)||12)));
+ const result=createDevTeam(population);
+ if(!result.ok){devStatus.textContent=result.reason;return;}
+ devStatus.textContent='Created '+TEAM_DEFS[result.team].name+' team with '+result.count+' soldiers. Soldier #'+leaders[result.team].id+' is its leader.';
+ refreshDevTeamOptions();
+};
+document.getElementById('devAddSoldiers').onclick=()=>{
+ const team=devAddTeam.value;
+ const raw=Math.floor(Number(document.getElementById('devAddCount').value));
+ const count=Math.max(1,Math.min(100,Number.isFinite(raw)?raw:5));
+ if(!createdTeams.has(team)||retiredTeams.has(team)){devStatus.textContent='Choose an active team.';return;}
+ const d=TEAM_DEFS[team];
+ for(let i=0;i<count;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));
+ devStatus.textContent='Added '+count+' soldier'+(count===1?'':'s')+' to '+d.name+'.';
+};
 document.getElementById('devKill').onclick=()=>{
  const selected=devTeam.value;
  const requested=Math.max(1,Math.min(100,Math.floor(Number(document.getElementById('devKillCount').value)||1)));
@@ -1140,7 +1211,7 @@ document.getElementById('trainRed').onclick=()=>{
  trainingStatus.textContent='Red completed 500 accelerated practice rounds.';
 };
 refreshTrainingUI();
-reset();requestAnimationFrame(loop);
+reset();refreshDevTeamOptions();requestAnimationFrame(loop);
 })();
 </script>
 </body>
