@@ -262,7 +262,7 @@ function makeSoldier(team,x,y){
   loyal:{bravery:rand(.55,.78),speed:rand(41,54),awareness:rand(135,180)},
   independent:{bravery:rand(.5,.75),speed:rand(44,58),awareness:rand(125,175)}
  }[personality];
- return {id:nextId++,team,originalTeam:team,teamJoinTime:clock,defectionCheck:rand(5,10),disloyaltyTime:0,traitorTimer:0,traitorFromTeam:null,ashamedLevel:0,x,y,vx:0,vy:0,energy:rand(70,100),dissatisfaction:10,factionCheck:rand(9,16),respectStats:{teamwork:0,combat:0,decisions:0,thinking:0},target:null,
+ return {id:nextId++,team,originalTeam:team,teamJoinTime:clock,defectionCheck:rand(5,10),disloyaltyTime:0,traitorTimer:0,traitorFromTeam:null,ashamedLevel:0,x,y,vx:0,vy:0,energy:rand(70,100),dissatisfaction:10,factionCheck:rand(9,16),respectStats:{teamwork:0,combat:0,decisions:0,thinking:0},target:null,knownDefectorIds:[],
   think:rand(0,.2),cooldown:rand(0,1),bravery:profile.bravery,awareness:profile.awareness,
   speed:profile.speed,memory:null,memoryTime:0,helpX:null,helpY:null,helpTime:0,rescuing:false,helpingAllyId:null,
   personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium'};
@@ -291,10 +291,24 @@ function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function nearestEnemy(s){
  let best=null,bd=s.awareness;
  for(const o of soldiers)if(o.active!==false&&o.team!==s.team){
-  if(o.traitorFromTeam===s.team&&(o.traitorTimer||0)>0)return o;
   const d=dist(s,o);if(d<bd){best=o;bd=d;}
  }
  return best;
+}
+function activeDefectorsFor(team){
+ return soldiers.filter(o=>o.active!==false&&o.team!==team&&o.traitorFromTeam===team&&(o.traitorTimer||0)>0);
+}
+function chooseCombatTarget(s){
+ const defectors=activeDefectorsFor(s.team);
+ if(defectors.length){
+  // Spread new assignments across all known defectors instead of sending everyone
+  // after the first defector in the soldiers array.
+  return defectors.map(target=>{
+   const assigned=soldiers.reduce((count,ally)=>count+(ally!==s&&ally.active!==false&&ally.team===s.team&&ally.target&&ally.target.id===target.id?1:0),0);
+   return {target,score:assigned*1000+dist(s,target)};
+  }).sort((a,b)=>a.score-b.score||a.target.id-b.target.id)[0].target;
+ }
+ return nearestEnemy(s);
 }
 function alliesNear(s,r){
  let arr=[];for(const a of soldiers)if(a!==s&&a.active!==false&&a.team===s.team&&dist(s,a)<r)arr.push(a);
@@ -585,7 +599,7 @@ function moveSoldierToTeam(s,newTeam,returning=false){
  if(leaders[oldTeam]&&leaders[oldTeam].id===s.id)assignSuccessor(oldTeam,s.id);
  const spawn=TEAM_DEFS[newTeam];
  s.team=newTeam;s.x=rand(spawn.x-75,spawn.x+75);s.y=rand(spawn.y-65,spawn.y+65);s.vx=0;s.vy=0;
- s.target=null;s.memory=null;s.memoryTime=0;s.helpingAllyId=null;s.helpTime=0;s.rescuing=false;
+ s.target=null;s.knownDefectorIds=[];s.memory=null;s.memoryTime=0;s.helpingAllyId=null;s.helpTime=0;s.rescuing=false;
  s.independentOrder=null;s.independentOrderTime=0;s.refusalCooldown=rand(2,5);
  s.teamJoinTime=clock;s.disloyaltyTime=0;s.dissatisfaction=returning?22:35;
  if(returning){
@@ -898,7 +912,7 @@ function update(dt){
      s.independentOrder={key:orderKey,targetId:null};
      s.independentOrderTime=rand(3.5,6.5);
      s.refusalCooldown=rand(5,9);
-     const ownTarget=nearestEnemy(s);
+     const ownTarget=chooseCombatTarget(s);
      s.independentOrder.targetId=ownTarget?ownTarget.id:null;
      s.target=ownTarget;
     }
@@ -932,18 +946,20 @@ function update(dt){
   }
   if(s.think<=0){
    s.respectStats=s.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};
-   const seen=(regrouping||s.isMedic)?null:nearestEnemy(s);
+   const knownDefectors=activeDefectorsFor(s.team);
+   s.knownDefectorIds=knownDefectors.map(defector=>defector.id);
+   const targetIsKnownDefector=s.target&&knownDefectors.some(defector=>defector.id===s.target.id);
+   if(s.target&&(s.target.active===false||s.target.team===s.team||(!targetIsKnownDefector&&dist(s,s.target)>s.awareness)))s.target=null;
+   const seen=(regrouping||s.isMedic)?null:(s.target||chooseCombatTarget(s));
    if(seen){
     s.respectStats.thinking+=.025;
-    s.target=seen;s.memory={x:seen.x,y:seen.y};s.memoryTime=5.5;
+    if(!s.target)s.target=seen;
+    s.memory={x:seen.x,y:seen.y};s.memoryTime=5.5;
     teamIntel[s.team]={x:seen.x,y:seen.y,time:7.5};
     // Send a local help signal: nearby allies learn the sighting.
     for(const a of alliesNear(s,145)){
      if(a.memoryTime<s.memoryTime*.7){a.memory={x:seen.x,y:seen.y};a.memoryTime=3.8;a.helpTime=2.5;}
     }
-   }else if(s.target){
-    // Do not keep a live target lock after it leaves awareness range.
-    if(s.target.active===false || dist(s,s.target)>s.awareness)s.target=null;
    }
 
    // During a team regroup, soldiers do not take on new rescue assignments.
@@ -970,7 +986,7 @@ function update(dt){
   if(refusing){
    // Independent soldiers finish their current task before reconsidering the leader's plan.
    let ownTarget=s.independentOrder.targetId!==null?soldiers.find(a=>a.id===s.independentOrder.targetId&&a.active!==false&&a.team!==s.team):null;
-   if(!ownTarget)ownTarget=nearestEnemy(s);
+   if(!ownTarget)ownTarget=chooseCombatTarget(s);
    if(ownTarget){
     s.independentOrder.targetId=ownTarget.id;
     s.target=ownTarget;
