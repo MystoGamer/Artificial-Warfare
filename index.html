@@ -661,18 +661,21 @@ function updateElections(dt){
    if(state.election.time<=0){
     state.lastElectionVotes={...state.election.votes};
     const living=soldiers.filter(s=>s.active!==false&&s.team===team);
-    const valid=living.slice().sort((a,b)=>(state.election.scores[b.id]||0)-(state.election.scores[a.id]||0)||soldierRespect(b)-soldierRespect(a)||a.id-b.id);
-    const winner=valid[0];
+    const previous=living.find(s=>s.id===state.election.currentLeaderId);
+    const keepVotes=state.election.votes[state.election.currentLeaderId]||0;
+    const alternatives=living.filter(s=>s.id!==state.election.currentLeaderId)
+     .sort((a,b)=>(state.election.votes[b.id]||0)-(state.election.votes[a.id]||0)||soldierRespect(b)-soldierRespect(a)||a.id-b.id);
+    const changeVotes=alternatives.reduce((total,s)=>total+(state.election.votes[s.id]||0),0);
+    const winner=changeVotes>keepVotes?(alternatives[0]||previous):previous;
     if(winner){
-     const previous=living.find(s=>s.id===state.id);
      state.id=winner.id;
-     if(previous!==winner){
+     if(winner.id!==state.election.currentLeaderId){
       for(const member of living)member.dissatisfaction=10;
       state.decision='New leader elected';
-      state.reason='The soldier with the most election support was chosen; team dissatisfaction reset to 10.';
+      state.reason='More soldiers voted to change leaders; the alternative candidate with the most votes was chosen. Team dissatisfaction reset to 10.';
      }else{
       state.decision='Leader retained by election';
-      state.reason='The current leader received the most support and remains in command.';
+      state.reason='The current leader received at least as many votes as all alternative candidates combined and remains in command.';
      }
     }
     state.election=null;
