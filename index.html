@@ -1184,7 +1184,10 @@ function draw(){
    ctx.beginPath();ctx.arc(s.x,s.y,11,0,Math.PI*2);
    ctx.strokeStyle='rgba(80,235,220,.9)';ctx.lineWidth=2;ctx.stroke();
   }
-  ctx.fillStyle=color;ctx.beginPath();ctx.arc(s.x,s.y,7,0,Math.PI*2);ctx.fill();
+  // Draw the soldier body and its outline as one fresh path.
+  ctx.beginPath();ctx.arc(s.x,s.y,7,0,Math.PI*2);
+  ctx.fillStyle=color;ctx.fill();
+  ctx.strokeStyle='#101722';ctx.lineWidth=2;ctx.stroke();
   if(s.isMedic){
    ctx.save();ctx.translate(s.x+9,s.y-10);
    ctx.strokeStyle='#fff';ctx.lineWidth=3.5;ctx.lineCap='round';
@@ -1194,12 +1197,15 @@ function draw(){
    ctx.restore();
   }
   if((s.traitorTimer||0)>0||(s.ashamedLevel||0)>.01){
-   ctx.save();ctx.translate(s.x+10,s.y-10);
-   if((s.ashamedLevel||0)>.01&&(s.traitorTimer||0)<=0)ctx.rotate(Math.PI/4);
-   ctx.strokeStyle=(s.ashamedLevel||0)>.01&&(s.traitorTimer||0)<=0?'#3988ff':'#080b10';
-   ctx.lineWidth=3.2;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-4,-4);ctx.lineTo(4,4);ctx.moveTo(4,-4);ctx.lineTo(-4,4);ctx.stroke();ctx.restore();
+   // Center the status mark directly over the soldier, not beside the status bars.
+   ctx.save();ctx.translate(s.x,s.y);
+   const ashamed=(s.ashamedLevel||0)>.01&&(s.traitorTimer||0)<=0;
+   if(ashamed)ctx.rotate(Math.PI/4);
+   ctx.lineCap='round';ctx.lineWidth=3.4;
+   ctx.strokeStyle=ashamed?'#3988ff':'#080b10';
+   ctx.beginPath();ctx.moveTo(-4.2,-4.2);ctx.lineTo(4.2,4.2);ctx.moveTo(4.2,-4.2);ctx.lineTo(-4.2,4.2);ctx.stroke();
+   ctx.restore();
   }
-  ctx.strokeStyle='#101722';ctx.lineWidth=2;ctx.stroke();
   ctx.fillStyle='#263448';ctx.fillRect(s.x-9,s.y-19,18,3);
   const dis=Math.max(0,Math.min(100,s.dissatisfaction||0));
   ctx.fillStyle=dis<35?'#70d6a3':dis<65?'#ffd166':'#ff7777';
