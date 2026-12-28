@@ -619,7 +619,7 @@ function updateDissatisfactionAndFactions(dt){
     const leaderFit=personalityDecisionFit(s,state);
     const resistance=leaderFit>.45?.45:leaderFit>.1?.2:0;
     const personalityBoost=dissatisfiedNeighbors.some(a=>a.personality===s.personality)?.25:0;
-    change+=Math.min(.22,Math.max(0,(average-(s.dissatisfaction||0))*.0018)*(1-resistance+personalityBoost));
+    s.dissatisfaction=Math.min(100,(s.dissatisfaction||0)+Math.min(.28,Math.max(0,(average-(s.dissatisfaction||0))*.007)*(1-resistance+personalityBoost)));
    }
   }
   if(s.personality==='independent')change+=.035;
