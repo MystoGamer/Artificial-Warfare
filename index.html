@@ -1000,7 +1000,7 @@ function draw(){
    const voteMap=election?election.votes:leaders[s.team].lastElectionVotes;
    const voteCount=voteMap?(voteMap[s.id]||0):0;
    if(voteCount>0){
-    ctx.save();ctx.fillStyle=TEAM_DEFS[s.team].color;ctx.font='bold 10px system-ui';ctx.textAlign='center';
+    ctx.save();ctx.fillStyle=electionCandidateColor(s.id);ctx.font='bold 10px system-ui';ctx.textAlign='center';
     for(let vote=0;vote<voteCount;vote++){
      const angle=(-Math.PI/2)+(vote/Math.max(1,voteCount))*Math.PI*2;
      ctx.fillText('✓',s.x+Math.cos(angle)*12,s.y+Math.sin(angle)*12+3);
@@ -1067,6 +1067,7 @@ document.getElementById('toggle').onclick=()=>{running=!running;document.getElem
 document.getElementById('reset').onclick=reset;
 const devPanel=document.getElementById('devPanel'),devTeam=document.getElementById('devTeam'),devStatus=document.getElementById('devStatus');
 const devElectionResults=document.getElementById('devElectionResults');
+function electionCandidateColor(id){return 'hsl('+((Number(id)*137.508)%360)+', 90%, 68%)';}
 function refreshDevElectionResults(){
  if(!devElectionResults)return;
  const selected=devTeam.value;
@@ -1079,7 +1080,7 @@ function refreshDevElectionResults(){
   if(!entries.length)continue;
   const phase=state.election?' · election in progress':' · last election';
   sections.push('<div class="dev-election-team"><div class="dev-election-team-title" style="color:'+TEAM_DEFS[team].color+'">'+TEAM_DEFS[team].name+phase+'</div>'+
-   entries.map(item=>'<div class="dev-election-candidate"><span class="dev-election-check" style="color:'+TEAM_DEFS[team].color+'">✓</span><span>Soldier #'+item.id+'</span><strong style="margin-left:auto">'+item.count+' vote'+(item.count===1?'':'s')+'</strong></div>').join('')+'</div>');
+   entries.map(item=>'<div class="dev-election-candidate"><span class="dev-election-check" style="color:'+electionCandidateColor(item.id)+'">✓</span><span>Soldier #'+item.id+'</span><strong style="margin-left:auto">'+item.count+' vote'+(item.count===1?'':'s')+'</strong></div>').join('')+'</div>');
  }
  devElectionResults.innerHTML='<strong>Election vote breakdown</strong>'+(sections.length?sections.join(''):'<p class="note">No election votes recorded yet for this team selection.</p>');
 }
