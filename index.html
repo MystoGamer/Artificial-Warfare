@@ -606,8 +606,22 @@ function updateDissatisfactionAndFactions(dt){
  for(const s of soldiers){
   if(s.active===false)continue;
   const state=leaders[s.team];if(!state)continue;
-  const nearby=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team&&dist(s,a)<125).length;
+  const nearbySoldiers=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team&&dist(s,a)<125);
+  const nearby=nearbySoldiers.length;
   let change=0;
+  // Nearby soldiers gradually influence one another through simulated discussion.
+  s.peerInfluenceTimer=(s.peerInfluenceTimer||0)-dt;
+  if(s.peerInfluenceTimer<=0){
+   s.peerInfluenceTimer=rand(1.5,2.8);
+   const dissatisfiedNeighbors=nearbySoldiers.filter(a=>(a.dissatisfaction||0)>(s.dissatisfaction||0)+18);
+   if(dissatisfiedNeighbors.length){
+    const average=dissatisfiedNeighbors.reduce((sum,a)=>sum+(a.dissatisfaction||0),0)/dissatisfiedNeighbors.length;
+    const leaderFit=personalityDecisionFit(s,state);
+    const resistance=leaderFit>.45?.45:leaderFit>.1?.2:0;
+    const personalityBoost=dissatisfiedNeighbors.some(a=>a.personality===s.personality)?.25:0;
+    change+=Math.min(.22,Math.max(0,(average-(s.dissatisfaction||0))*.0018)*(1-resistance+personalityBoost));
+   }
+  }
   if(s.personality==='independent')change+=.035;
   if(nearby===0)change+=.075;
   if(s.energy<30)change+=.035;
@@ -794,7 +808,29 @@ function update(dt){
   s.helpTime=Math.max(0,s.helpTime-dt);
   const teamState=leaders[s.team];
   const activeSet=teamState.strategies||[teamState.strategy];
-  const regrouping=activeSet.includes('regroup');
+  // A soldier may challenge a new order once dissatisfaction reaches 25.
+  s.refusalCooldown=Math.max(0,(s.refusalCooldown||0)-dt);
+  s.independentOrderTime=Math.max(0,(s.independentOrderTime||0)-dt);
+  if(s.independentOrderTime<=0)s.independentOrder=null;
+  const orderKey=(teamState.decision||'')+'|'+activeSet.slice().sort().join(',');
+  if(s.lastOrderKey!==orderKey){
+   s.lastOrderKey=orderKey;
+   if((s.dissatisfaction||0)>=25&&s.refusalCooldown<=0&&!s.isMedic){
+    const fit=personalityDecisionFit(s,teamState);
+    const thinker=Math.max(0,Math.min(1,(s.initiative||.5)));
+    const refusalChance=Math.max(.025,Math.min(.62,.04+((s.dissatisfaction||25)-25)*.006+(fit<0?Math.abs(fit)*.18:-fit*.12)+thinker*.055));
+    if(Math.random()<refusalChance){
+     s.independentOrder={key:orderKey,targetId:null};
+     s.independentOrderTime=rand(3.5,6.5);
+     s.refusalCooldown=rand(5,9);
+     const ownTarget=nearestEnemy(s);
+     s.independentOrder.targetId=ownTarget?ownTarget.id:null;
+     s.target=ownTarget;
+    }
+   }
+  }
+  const refusing=!!s.independentOrder&&s.independentOrderTime>0;
+  const regrouping=activeSet.includes('regroup')&&!refusing;
   s.isMedic=activeSet.includes('medics') && s.id%7<2;
   let medicAlly=null;
   if(s.isMedic){
@@ -856,7 +892,20 @@ function update(dt){
    s.think=rand(.16,.28);
   }
   let ax=0,ay=0;
-  const target=(regrouping||s.isMedic)?null:(s.target&&s.target.active!==false?s.target:null);
+  if(refusing){
+   // Independent soldiers finish their current task before reconsidering the leader's plan.
+   let ownTarget=s.independentOrder.targetId!==null?soldiers.find(a=>a.id===s.independentOrder.targetId&&a.active!==false&&a.team!==s.team):null;
+   if(!ownTarget)ownTarget=nearestEnemy(s);
+   if(ownTarget){
+    s.independentOrder.targetId=ownTarget.id;
+    s.target=ownTarget;
+   }else{
+    s.target=null;
+    const angle=(s.id*2.399+clock*.17);
+    ax+=Math.cos(angle)*.55;ay+=Math.sin(angle)*.55;
+   }
+  }
+  const target=(s.isMedic)?null:(refusing?(s.target&&s.target.active!==false?s.target:null):(regrouping?null:(s.target&&s.target.active!==false?s.target:null)));
   const allies=alliesNear(s,100);
   const activeStrategies=leaders[s.team].strategies||[];
   const retreatLine=activeStrategies.includes('cautious')?personalityRetreatThreshold(s)+8:
@@ -928,7 +977,7 @@ function update(dt){
    }
   }
   // The leader sets a broad direction; each soldier still controls its own actions.
-  if(!regrouping && !target && s.helpingAllyId===null){
+  if(!regrouping && !refusing && !target && s.helpingAllyId===null){
    const plan=leaders[s.team].strategy;
    if(plan==='regroup'){
     const group=soldiers.filter(a=>a.active!==false && a.team===s.team);
@@ -963,7 +1012,7 @@ function update(dt){
   }
   // Supporting strategies operate alongside the main advance/defend/regroup order.
   const combo=leaders[s.team].strategies||[];
-  if(!regrouping&&combo.includes('protect')){
+  if(!regrouping&&!refusing&&combo.includes('protect')){
    const leader=soldiers.find(a=>a.id===leaders[s.team].id&&a.active!==false);
    if(leader&&leader!==s&&dist(s,leader)>105){
     const dx=leader.x-s.x,dy=leader.y-s.y,d=Math.hypot(dx,dy)||1;
@@ -973,7 +1022,7 @@ function update(dt){
   // Medics restore nearby teammates more quickly and stay out of target-seeking mode.
   if(s.isMedic&&medicAlly&&dist(s,medicAlly)<34) s.energy=Math.min(100,s.energy+dt*.8);
   // Stronger cohesion: isolated soldiers return toward the nearest teammate group.
-  if(!regrouping){
+  if(!regrouping&&!refusing){
   const allies=alliesNear(s,100);
   if(s.personality==='independent'&&allies.length===0&&!s.isMedic&&!target){
    const nearestAlly=soldiers.filter(a=>a!==s&&a.active!==false&&a.team===s.team)
