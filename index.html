@@ -560,8 +560,9 @@ function createFaction(founderA,founderB){
  Object.assign(state,{id:founderA.id,strategy:'advance',strategies:selected,timer:3.5,decision:'Faction founded',reason:'Two soldiers agreed to establish a new faction.'});
  leaders[team]=state;
  for(const founder of [founderA,founderB]){
-  founder.team=team;founder.originalTeam=team;founder.teamJoinTime=clock;founder.dissatisfaction=10;founder.target=null;founder.memory=null;founder.memoryTime=0;
-  founder.helpingAllyId=null;founder.rescuing=false;founder.leader=false;
+  founder.team=team;founder.originalTeam=team;founder.teamJoinTime=clock;founder.dissatisfaction=10;
+  founder.x=rand(d.x-75,d.x+75);founder.y=rand(d.y-65,d.y+65);founder.vx=0;founder.vy=0;
+  founder.target=null;founder.memory=null;founder.memoryTime=0;founder.helpingAllyId=null;founder.helpTime=0;founder.rescuing=false;founder.leader=false;
  }
  founderA.leader=true;leaders[team].id=founderA.id;
  for(let i=0;i<10;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));
@@ -582,7 +583,9 @@ function moveSoldierToTeam(s,newTeam,returning=false){
  if(!s||s.active===false||!createdTeams.has(newTeam)||retiredTeams.has(newTeam)||s.team===newTeam)return false;
  const oldTeam=s.team;
  if(leaders[oldTeam]&&leaders[oldTeam].id===s.id)assignSuccessor(oldTeam,s.id);
- s.team=newTeam;s.target=null;s.memory=null;s.memoryTime=0;s.helpingAllyId=null;s.helpTime=0;s.rescuing=false;
+ const spawn=TEAM_DEFS[newTeam];
+ s.team=newTeam;s.x=rand(spawn.x-75,spawn.x+75);s.y=rand(spawn.y-65,spawn.y+65);s.vx=0;s.vy=0;
+ s.target=null;s.memory=null;s.memoryTime=0;s.helpingAllyId=null;s.helpTime=0;s.rescuing=false;
  s.independentOrder=null;s.independentOrderTime=0;s.refusalCooldown=rand(2,5);
  s.teamJoinTime=clock;s.disloyaltyTime=0;s.dissatisfaction=returning?22:35;
  if(returning){
