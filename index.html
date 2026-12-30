@@ -1587,28 +1587,32 @@ function speechReaction(s,message){
  if(s.playerSpeechMemory.length>20)s.playerSpeechMemory.shift();
  return reaction;
 }
+function answerSpeechQuestion(s,question){
+ const q=question.toLowerCase();
+ const topic=/morale|feeling|how.*team|team doing/.test(q)?"morale":/trust|believe in me|confidence/.test(q)?"trust":/worr|concern|afraid|problem|bother/.test(q)?"concerns":/change|improv|should i|what can i do|suggest/.test(q)?"change":"general";
+ const answers={
+ loyal:{morale:["I think we can keep going if we look after each other.","Some of us are worried, but I still believe in the team."],trust:["I trust you, but your decisions need to match your words.","You have earned some of my confidence."],concerns:["I worry that some teammates are being overlooked.","I'm concerned about whether everyone is being looked after."],change:["I'd like us to support each other more consistently.","Make sure everyone gets heard."],general:["I want the team to succeed, and I hope we can work together.","I think we should stay united and look after one another."]},
+ independent:{morale:["Morale would improve if soldiers had more say in decisions.","We need to fix problems instead of pretending everything is fine."],trust:["Trust has to be earned. Let us question decisions.","I'll judge your actions, not just your promises."],concerns:["I'm concerned that people aren't being heard.","We need room to disagree without becoming enemies."],change:["Give soldiers a real voice in decisions.","Explain your reasons and listen to objections."],general:["I have my own view, but I'm willing to discuss it.","We should consider more than one perspective."]},
+ cautious:{morale:["Some soldiers seem uncertain. A clear plan would help.","We should be careful; morale is not the same for everyone."],trust:["I want to trust you, but consistency matters.","I'll feel more confident when I know what to expect."],concerns:["I'm worried about what could go wrong if we rush.","I'd like a clearer plan before we commit."],change:["Plan ahead and avoid unnecessary risks.","Give us time to understand important changes."],general:["I need more information before I can be certain.","We should consider the consequences carefully."]},
+ bold:{morale:["We're still standing. Give us something worth working toward.","We can handle a challenge, but we need confidence."],trust:["Show us you can make the hard calls.","Confidence has to be backed up by action."],concerns:["I'm concerned we're hesitating too much.","We need to act with purpose."],change:["Be decisive and make sure everyone knows the goal.","Recognize soldiers who step up and help."],general:["I want to see a clear direction and commitment.","I'm ready to contribute if we have a purpose."]},
+ steady:{morale:["We're doing alright, though a few people could use encouragement.","Things are mostly stable. Keep communicating with us."],trust:["I trust you more when you explain your decisions.","Keep being fair and trust can grow."],concerns:["Communication between teammates could be better.","A few unresolved disagreements are weighing on people."],change:["Be fair and consistent with everyone.","Keep us informed and deal with disagreements early."],general:["We can work through this if we communicate.","Let's focus on being fair and dependable."]}
+ };
+ const choices=(answers[s.personality]||answers.steady)[topic];
+ return choices[(s.id+Math.floor(clock*10))%choices.length];
+}
 document.getElementById("deliverSpeech").onclick=()=>{
  const message=speechText.value.trim();if(!message){speechResult.textContent="Write a speech first.";return;}
  const members=soldiers.filter(s=>s.active!==false&&s.team===playerTeam);
  if(!members.length){speechResult.textContent="Your team has no available listeners.";return;}
+ const questionMark=message.lastIndexOf("?");let question="";
+ if(questionMark>=0){const boundary=Math.max(message.lastIndexOf(".",questionMark),message.lastIndexOf("!",questionMark),message.lastIndexOf("?",questionMark-1));question=message.slice(boundary+1,questionMark+1).trim();}
  const counts={"strongly supports":0,supports:0,"is unsure":0,disagrees:0,"strongly disagrees":0};
- const responseLines={
-  "strongly supports":["I completely agree with that.","You have my full support.","That's exactly what I wanted to hear."],
-  supports:["I agree with you.","That sounds reasonable.","I'm willing to support that."],
-  "is unsure":["I'm still thinking about it.","I need to see how this turns out.","I'm not completely convinced yet."],
-  disagrees:["I don't think that's the right approach.","I see things differently.","I'm not sure I can support that."],
-  "strongly disagrees":["I strongly disagree with that.","That doesn't sit right with me.","I can't support that decision."]
- };
+ const responseLines={"strongly supports":["I completely agree with that.","You have my full support.","That is exactly what I wanted to hear."],supports:["I agree with you.","That sounds reasonable.","I am willing to support that."],"is unsure":["I am still thinking about it.","I need to see how this turns out.","I am not completely convinced yet."],disagrees:["I do not think that is the right approach.","I see things differently.","I am not sure I can support that."],"strongly disagrees":["I strongly disagree with that.","That does not sit right with me.","I cannot support that decision."]};
  const replies=[];
- for(const s of members){
-  const reaction=speechReaction(s,message);counts[reaction]++;
-  const choices=responseLines[reaction],reply=choices[(s.id+Math.floor(clock*10))%choices.length];
-  replies.push("Soldier #"+s.id+" ("+s.personality+"): "+reply);
- }
+ for(const s of members){const reaction=speechReaction(s,message);counts[reaction]++;const choices=responseLines[reaction],agreement=choices[(s.id+Math.floor(clock*10))%choices.length];const reply=question?answerSpeechQuestion(s,question):agreement;if(question){s.playerSpeechMemory=s.playerSpeechMemory||[];s.playerSpeechMemory.push({time:clock,text:question.slice(0,220),reaction:"answered question",answer:reply});if(s.playerSpeechMemory.length>20)s.playerSpeechMemory.shift();}replies.push("Soldier #"+s.id+" ("+s.personality+"): "+reply+" ["+reaction+"]");}
  const summary=Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+" "+label).join(" · ");
- speechResult.textContent="Speech delivered to "+members.length+" soldiers. "+summary+".\n\nSOLDIER RESPONSES\n"+replies.join("\n");
- logEvent("PLAYER SPEECH","Player addressed "+TEAM_DEFS[playerTeam].name+": "+message.slice(0,180)+" | "+summary);
- speechText.value="";
+ speechResult.textContent="Speech delivered to "+members.length+" soldiers. "+summary+".\n\n"+(question?"SOLDIER ANSWERS":"SOLDIER RESPONSES")+"\n"+replies.join("\n");
+ logEvent("PLAYER SPEECH","Player addressed "+TEAM_DEFS[playerTeam].name+": "+message.slice(0,180)+" | "+summary+(question?" | Asked: "+question.slice(0,120):""));speechText.value="";
 };
 function pauseForInterview(){interviewResumeRunning=running;running=false;document.getElementById("toggle").textContent="Resume";}
 function askInterviewQuestion(s){
