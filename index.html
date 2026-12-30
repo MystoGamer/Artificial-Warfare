@@ -58,6 +58,12 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
  .control-panel{grid-row:2}.order-grid{grid-template-columns:1fr 1fr}
 }
 @media(max-width:520px){.leader-grid{grid-template-columns:1fr 1fr}.order-grid{grid-template-columns:1fr}.legend{font-size:.7rem}}
+
+.speech-panel{display:grid;gap:7px;border:1px solid #52627a;border-radius:10px;background:#182638;padding:9px;margin-top:7px}
+.speech-panel textarea{width:100%;min-height:72px;box-sizing:border-box;resize:vertical;background:#101925;color:#eef3fb;border:1px solid #43536a;border-radius:7px;padding:8px;font:inherit}
+.speech-panel select{background:#101925;color:#eef3fb;border:1px solid #43536a;border-radius:7px;padding:7px}
+.speech-result,.interview-transcript{font-size:.8rem;color:#cbd8e8;line-height:1.4;white-space:pre-wrap}
+.interview-transcript{max-height:180px;overflow:auto;border:1px solid #43536a;border-radius:7px;padding:7px;background:#101925}
 </style>
 </head>
 <body>
@@ -76,6 +82,19 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <button id="combatMode">Combat: Automatic</button>
 <div class="selection-tools"><button id="selectAll">Select all friendly</button><span id="selectionCount">Selected: 0</span><button id="openCommands">Commands</button></div>
 <section id="commandMenu" class="command-menu" aria-label="Soldier commands"><strong>Command selected soldiers</strong><button data-command="attack">Attack</button><button data-command="defend">Defend</button><button data-command="move">Move</button><button data-command="follow">Follow</button><button data-command="regroup">Regroup</button><button data-command="retreat">Retreat</button><button id="cancelCommand">Cancel</button><small id="commandHint">Choose an order. The battle is paused.</small></section>
+
+<section class="speech-panel" aria-label="Team speeches and interviews">
+<strong>Team speeches & interviews</strong>
+<textarea id="speechText" placeholder="Write a speech to your team..."></textarea>
+<button id="deliverSpeech">Deliver speech to team</button>
+<div id="speechResult" class="speech-result">Soldiers will react individually and remember what you say.</div>
+<div class="dev-row"><select id="interviewSoldier" aria-label="Choose soldier to interview"></select><button id="startInterview">Start interview</button></div>
+<div id="interviewArea" hidden>
+ <div id="interviewTranscript" class="interview-transcript"></div>
+ <textarea id="interviewReply" placeholder="Type your reply..."></textarea>
+ <div class="dev-row"><button id="sendInterviewReply">Reply</button><button id="endInterview">End interview</button></div>
+</div>
+</section>
 <button id="add">Add 5 soldiers to each active team</button>
 <button id="devToggle" aria-expanded="false">Dev Tools</button>
 </div>
@@ -1539,6 +1558,82 @@ function hideCommandMenu(){commandMenu.classList.remove("open");pendingPlayerCom
 function showCommandMenu(){if(!selectedSoldierIds.size)return;commandResumeRunning=running;running=false;document.getElementById("toggle").textContent="Resume";commandMenu.classList.add("open");commandHint.textContent="Choose an order. The battle is paused.";}
 function finishPlayerCommand(){hideCommandMenu();running=commandResumeRunning;document.getElementById("toggle").textContent=running?"Pause":"Resume";}
 document.getElementById("openCommands").onclick=showCommandMenu;
+const speechText=document.getElementById("speechText"),speechResult=document.getElementById("speechResult");
+const interviewSelect=document.getElementById("interviewSoldier"),interviewArea=document.getElementById("interviewArea"),interviewTranscript=document.getElementById("interviewTranscript"),interviewReply=document.getElementById("interviewReply");
+let interviewSoldierId=null,interviewResumeRunning=true,interviewTurns=0;
+function refreshInterviewSoldiers(){
+ const previous=interviewSelect.value;
+ const members=soldiers.filter(s=>s.active!==false&&s.team===playerTeam);
+ interviewSelect.innerHTML=members.map(s=>'<option value="'+s.id+'">#'+s.id+' · '+s.personality+'</option>').join('');
+ if(members.some(s=>String(s.id)===previous))interviewSelect.value=previous;
+}
+function playerOpinion(s){if(!s.playerOpinion)s.playerOpinion={trust:0,respect:0,loyalty:0,confidence:0,fairness:0};return s.playerOpinion;}
+function speechReaction(s,message){
+ const p=playerOpinion(s),text=message.toLowerCase();
+ let score=(s.personality==="loyal"?.22:s.personality==="independent"?-.08:s.personality==="cautious"?.04:.1)+(relationshipValue(s,{id:playerId})/100)*.25-(s.dissatisfaction||0)/220;
+ if(/protect|together|listen|fair|respect|team|promise|support/.test(text))score+=.12;
+ if(/revenge|obey|silence|punish|weak|traitor/.test(text))score-=.16;
+ if(/always|never|everyone|guarantee/.test(text))score-=.04;
+ const roll=score+(Math.random()-.5)*.55;
+ const reaction=roll>.2?"strongly supports":roll>.04?"supports":roll<-.2?"strongly disagrees":roll<-.04?"disagrees":"is unsure";
+ const change=Math.max(-3,Math.min(3,roll*3));
+ p.trust=Math.max(-100,Math.min(100,p.trust+change));
+ p.confidence=Math.max(-100,Math.min(100,p.confidence+change*.65));
+ s.playerSpeechMemory=s.playerSpeechMemory||[];
+ s.playerSpeechMemory.push({time:clock,text:message.slice(0,220),reaction});
+ if(s.playerSpeechMemory.length>20)s.playerSpeechMemory.shift();
+ return reaction;
+}
+document.getElementById("deliverSpeech").onclick=()=>{
+ const message=speechText.value.trim();if(!message){speechResult.textContent="Write a speech first.";return;}
+ const members=soldiers.filter(s=>s.active!==false&&s.team===playerTeam);
+ if(!members.length){speechResult.textContent="Your team has no available listeners.";return;}
+ const counts={"strongly supports":0,supports:0,"is unsure":0,disagrees:0,"strongly disagrees":0};
+ for(const s of members)counts[speechReaction(s,message)]++;
+ const summary=Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+" "+label).join(" · ");
+ speechResult.textContent="Speech delivered to "+members.length+" soldiers. "+summary+". Their reactions and the speech were remembered individually.";
+ logEvent("PLAYER SPEECH","Player addressed "+TEAM_DEFS[playerTeam].name+": "+message.slice(0,180)+" | "+summary);
+ speechText.value="";
+};
+function pauseForInterview(){interviewResumeRunning=running;running=false;document.getElementById("toggle").textContent="Resume";}
+function askInterviewQuestion(s){
+ const options={
+ loyal:["How do you think our team is doing?","Do you trust the decisions I'm making?","Is there anyone on the team who needs more support?"],
+ independent:["What makes you think your plan is better than mine?","Are you willing to hear my side before deciding?","What should change around here?"],
+ cautious:["What happens if our next decision goes wrong?","Do you think the team is prepared?","What are you most concerned about?"],
+ bold:["When are we going to make our next move?","Do you think we're being decisive enough?","What would make you more confident in our leadership?"],
+ steady:["What do you think is working well?","Is there anything I should handle differently?","How is morale among the others?"]
+ };
+ const list=options[s.personality]||options.steady;
+ return list[(Math.floor(clock*3)+interviewTurns)%list.length];
+}
+document.getElementById("startInterview").onclick=()=>{
+ const s=soldiers.find(u=>u.active!==false&&u.team===playerTeam&&u.id===Number(interviewSelect.value));
+ if(!s){speechResult.textContent="Choose an available friendly soldier.";return;}
+ interviewSoldierId=s.id;interviewTurns=0;pauseForInterview();interviewArea.hidden=false;
+ interviewTranscript.textContent="You are speaking privately with Soldier #"+s.id+".\nSoldier #"+s.id+": "+askInterviewQuestion(s);
+ interviewReply.value="";logEvent("INTERVIEW","Player began an interview with friendly Soldier #"+s.id+".");
+};
+document.getElementById("sendInterviewReply").onclick=()=>{
+ const s=soldiers.find(u=>u.id===interviewSoldierId&&u.active!==false);
+ const reply=interviewReply.value.trim();if(!s||!reply)return;
+ const p=playerOpinion(s),tone=/sorry|understand|listen|thank|fair|help|together/i.test(reply)?1:/because|need|expect|must|order/i.test(reply)?.25:-.25;
+ p.trust=Math.max(-100,Math.min(100,p.trust+tone*2));
+ p.respect=Math.max(-100,Math.min(100,p.respect+(tone>0?.8:.2)));
+ s.playerSpeechMemory=s.playerSpeechMemory||[];s.playerSpeechMemory.push({time:clock,text:reply.slice(0,220),reaction:"interview reply"});
+ interviewTurns++;
+ const response=tone>0?"I appreciate you taking the time to hear me out.":tone<0?"I'm not sure that answers my concern.":"I'll think about what you've said.";
+ const next=askInterviewQuestion(s);
+ interviewTranscript.textContent+="\nYou: "+reply+"\nSoldier #"+s.id+": "+response+"\nSoldier #"+s.id+": "+next;
+ interviewReply.value="";interviewTranscript.scrollTop=interviewTranscript.scrollHeight;
+ logEvent("INTERVIEW","Player replied to Soldier #"+s.id+": "+reply.slice(0,140));
+};
+document.getElementById("endInterview").onclick=()=>{
+ logEvent("INTERVIEW","Player ended interview with Soldier #"+interviewSoldierId+".");
+ interviewArea.hidden=true;interviewSoldierId=null;running=interviewResumeRunning;document.getElementById("toggle").textContent=running?"Pause":"Resume";
+};
+document.getElementById("playerTeam").addEventListener("change",refreshInterviewSoldiers);
+
 document.getElementById("selectAll").onclick=()=>{selectedSoldierIds.clear();for(const s of soldiers)if(s.active!==false&&s.team===playerTeam)selectedSoldierIds.add(s.id);updateSelectionUI();};
 document.getElementById("cancelCommand").onclick=finishPlayerCommand;
 commandMenu.querySelectorAll("[data-command]").forEach(b=>b.addEventListener("click",()=>{pendingPlayerCommand=b.dataset.command;commandHint.textContent=({attack:"Click an enemy soldier.",follow:"Click a friendly soldier.",move:"Click a destination.",defend:"Click the position to defend.",regroup:"Click the rally point.",retreat:"Click the battlefield to confirm retreat."})[pendingPlayerCommand];}));
@@ -1696,6 +1791,7 @@ document.getElementById('trainRed').onclick=()=>{
  trainingStatus.textContent='Red completed 500 accelerated practice rounds.';
 };
 refreshTrainingUI();
+refreshInterviewSoldiers();
 reset();refreshDevTeamOptions();refreshDebugReport();requestAnimationFrame(loop);
 })();
 </script>
