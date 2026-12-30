@@ -96,6 +96,8 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   </div>
   <div class="dev-row">
     <button id="devElection">Trigger election</button>
+    <button id="devElectionToggle" aria-pressed="true">Disable elections</button>
+    <span id="devElectionState" class="dev-status">Elections: ENABLED</span>
   </div>
   <div class="dev-election-results">
     <strong>Create new team</strong>
@@ -226,7 +228,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),yellowCount=document.getElementById('yellowCount'),greenCount=document.getElementById('greenCount'),status=document.getElementById('status');
-let soldiers=[],running=true,last=0,clock=0,nextId=1;
+let soldiers=[],running=true,last=0,clock=0,nextId=1,electionsEnabled=true;
 let debugEvents=[],debugEnabled=true,debugUiTimer=0,debugSequence=0,debugSnapshotTimer=15,debugSnapshots=[],debugLastTargets=new Map(),debugLastTeams=new Map(),debugLastRelationships=new Map();
 const TEAM_DEFS={blue:{name:'Blue',color:'#63a7ff',x:125,y:105,dx:1},red:{name:'Red',color:'#ff7777',x:W-125,y:H-105,dx:-1},yellow:{name:'Yellow',color:'#ffd166',x:W-125,y:105,dx:-1},green:{name:'Green',color:'#70d6a3',x:125,y:H-105,dx:1}};
 const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set(),createdTeams=new Set(['blue','red']);let teamLimit=4;
@@ -899,6 +901,7 @@ function startElection(team,starter,living,state){
  return true;
 }
 function updateElections(dt){
+ if(!electionsEnabled)return;
  for(const team of TEAM_IDS){
   if(!createdTeams.has(team))continue;
   const state=leaders[team];
@@ -1457,7 +1460,30 @@ document.getElementById('devSetDissatisfaction').onclick=()=>{
  const target=selected==='all'?'all active teams':TEAM_DEFS[selected].name;
  devStatus.textContent='Set '+members.length+' living soldier'+(members.length===1?'':'s')+' on '+target+' to '+value+'% dissatisfaction.';
 };
+document.getElementById('devElectionToggle').onclick=()=>{
+ electionsEnabled=!electionsEnabled;
+ const button=document.getElementById('devElectionToggle');
+ const stateLabel=document.getElementById('devElectionState');
+ button.textContent=electionsEnabled?'Disable elections':'Enable elections';
+ button.setAttribute('aria-pressed',String(electionsEnabled));
+ stateLabel.textContent='Elections: '+(electionsEnabled?'ENABLED':'DISABLED');
+ if(!electionsEnabled){
+  for(const team of TEAM_IDS){
+   const state=leaders[team];
+   if(state.election){
+    state.lastElectionVotes={...state.election.votes};
+    state.election=null;
+    logEvent('ELECTION',TEAM_DEFS[team].name+' election cancelled because elections were disabled. Current leader retained; dissatisfaction unchanged.');
+   }
+  }
+  devStatus.textContent='Elections disabled. Current leaders and dissatisfaction are preserved.';
+ }else{
+  devStatus.textContent='Elections enabled. Normal election behavior has resumed.';
+ }
+ refreshDevElectionResults();
+};
 document.getElementById('devElection').onclick=()=>{
+ if(!electionsEnabled){devStatus.textContent='Enable elections before triggering a manual election.';return;}
  const selected=devTeam.value;
  const teams=TEAM_IDS.filter(team=>createdTeams.has(team)&&!retiredTeams.has(team)&&(selected==='all'||selected===team));
  let started=0,skipped=0;
