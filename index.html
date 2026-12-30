@@ -237,7 +237,7 @@ const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),yellowCount=document.getElementById('yellowCount'),greenCount=document.getElementById('greenCount'),status=document.getElementById('status');
 let soldiers=[],running=true,last=0,clock=0,nextId=1,electionsEnabled=true,forceNextDoubleAgent=false;
-let playerTeam="blue",playerId=null,playerStamina=100;const playerKeys=new Set();
+let playerTeam="blue",playerId=null,playerStamina=100,playerShield=false,playerShieldRaisedAt=-Infinity,playerAttackCooldown=0;const playerKeys=new Set();
 let debugEvents=[],debugEnabled=true,debugUiTimer=0,debugSequence=0,debugSnapshotTimer=15,debugSnapshots=[],debugLastTargets=new Map(),debugLastTeams=new Map(),debugLastRelationships=new Map();
 const TEAM_DEFS={blue:{name:'Blue',color:'#63a7ff',x:125,y:105,dx:1},red:{name:'Red',color:'#ff7777',x:W-125,y:H-105,dx:-1},yellow:{name:'Yellow',color:'#ffd166',x:W-125,y:105,dx:-1},green:{name:'Green',color:'#70d6a3',x:125,y:H-105,dx:1}};
 const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set(),createdTeams=new Set(['blue','red']);let teamLimit=4;
@@ -339,7 +339,7 @@ function reset(){
  for(const team of TEAM_IDS){leaders[team].lastElectionVotes=null;}createdTeams.add('blue');createdTeams.add('red');teamLimit=4;
  for(const team of TEAM_IDS){teamIntel[team]=null;helpRequests[team].clear();const selected=(document.getElementById(team+'Start')?.value||(team==='red'?'defend,recover,protect':'advance,concentrate')).split(',');const state=makeLeaderState(team);Object.assign(state,{strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',strategies:selected,timer:3.5,decision:'Starting orders',reason:'Opening combination selected by player'});leaders[team]=state;}
  for(const team of ['blue','red']){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));moralePopulationBaseline[team]=14;const first=soldiers.find(s=>s.team===team);if(first){leaders[team].id=first.id;first.leader=true;}}
- playerTeam=document.getElementById('playerTeam')?.value||'blue';playerId=leaders[playerTeam]?.id||null;playerStamina=100;playerKeys.clear();updatePlayerStatus();
+ playerTeam=document.getElementById('playerTeam')?.value||'blue';playerId=leaders[playerTeam]?.id||null;playerStamina=100;playerShield=false;playerShieldRaisedAt=-Infinity;playerAttackCooldown=0;playerKeys.clear();updatePlayerStatus();
  const types=['Aggressive','Defensive','Balanced','Cautious'];for(const team of TEAM_IDS)leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];status.textContent='Two-team battle running';
  logEvent('MATCH','New match started. Initial teams: Blue and Red, 14 soldiers each.');refreshDebugReport();
 }
@@ -410,6 +410,33 @@ function nearestEnemy(s){
  let best=null,bd=s.awareness;
  for(const o of soldiers)if(canTarget(s,o)){const d=dist(s,o);if(d<bd){best=o;bd=d;}}
  return best;
+}
+function playerSwordAttack(){
+ const p=soldiers.find(s=>s.id===playerId&&s.active!==false);
+ if(!p||playerAttackCooldown>0||playerStamina<20)return;
+ let target=null,best=68;
+ for(const s of soldiers){if(!canTarget(p,s))continue;const d=dist(p,s);if(d<best){best=d;target=s;}}
+ if(!target)return;
+ playerStamina=Math.max(0,playerStamina-20);playerAttackCooldown=.42;
+ target.energy-=rand(15,21);
+ logEvent('PLAYER ATTACK','Player leader #'+p.id+' struck soldier #'+target.id+'.');
+ if(target.energy<=0)eliminateSoldier(target,p);
+}
+function damageSoldier(target,amount,attacker){
+ if(target.id===playerId&&playerShield&&playerStamina>0){
+  if(clock-playerShieldRaisedAt<=.22){
+   playerStamina=Math.max(0,playerStamina-24);
+   if(attacker&&attacker.active!==false){
+    attacker.energy-=rand(13,18);attacker.cooldown=Math.max(attacker.cooldown||0,.8);
+    logEvent('PLAYER DEFLECTION','Player deflected an incoming attack.');
+    if(attacker.energy<=0)eliminateSoldier(attacker,target);
+   }
+   return;
+  }
+  amount*=.3;
+  playerStamina=Math.max(0,playerStamina-5);
+ }else if(target.id===playerId&&playerShield)playerShield=false;
+ target.energy-=amount;
 }
 function activeDefectorsFor(team){
  return soldiers.filter(o=>o.active!==false&&o.team!==team&&o.traitorFromTeam===team&&(o.traitorTimer||0)>0);
@@ -1021,7 +1048,7 @@ function updateTeamMorale(dt){
  }
 }
 function update(dt){
- clock+=dt;playerStamina=Math.min(100,playerStamina+dt*18);updateTeamMorale(dt);debugUiTimer-=dt;if(debugUiTimer<=0){debugUiTimer=1;trackDebugStateChanges();debugSnapshotTimer-=1;if(debugSnapshotTimer<=0){recordDebugSnapshot('15-second interval');debugSnapshotTimer=15;}refreshDebugReport();}
+ clock+=dt;playerAttackCooldown=Math.max(0,playerAttackCooldown-dt);if(playerShield){playerStamina=Math.max(0,playerStamina-dt*14);if(playerStamina<=0)playerShield=false;}else if(playerAttackCooldown<=0){playerStamina=Math.min(100,playerStamina+dt*18);}updateTeamMorale(dt);debugUiTimer-=dt;if(debugUiTimer<=0){debugUiTimer=1;trackDebugStateChanges();debugSnapshotTimer-=1;if(debugSnapshotTimer<=0){recordDebugSnapshot('15-second interval');debugSnapshotTimer=15;}refreshDebugReport();}
  updateDissatisfactionAndFactions(dt);
  updateDefections(dt);
  sendStatusReports(dt);
@@ -1203,7 +1230,7 @@ function update(dt){
      ax=-dx/d*1.15;ay=-dy/d*1.15;
     }else if(threatDistance<38 && s.cooldown<=0){
      // Briefly defend itself when an opponent gets right beside it.
-     threat.energy-=rand(4,6)*((s.traitorTimer||0)>0?.58:s.prisoner?.55:1)*(s.heroStatus?1.3:1);s.energy=Math.max(s.energy,Math.min(maxSoldierHealth(s),s.energy+0.8));s.cooldown=rand(.75,1.1);
+     damageSoldier(threat,rand(4,6)*((s.traitorTimer||0)>0?.58:s.prisoner?.55:1)*(s.heroStatus?1.3:1),s);s.energy=Math.max(s.energy,Math.min(maxSoldierHealth(s),s.energy+0.8));s.cooldown=rand(.75,1.1);
      if(threat.energy<=0)eliminateSoldier(threat,s);
      if(leader&&leader!==s){const lx=leader.x-s.x,ly=leader.y-s.y,ld=Math.hypot(lx,ly)||1;ax+=lx/ld*.35;ay+=ly/ld*.35;}
     }else{
@@ -1221,7 +1248,7 @@ function update(dt){
    if(low){ax=-dx/d;ay=-dy/d;s.respectStats=s.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};s.respectStats.decisions+=.018;}
    else if(d>30){ax=dx/d;ay=dy/d;}
    else if(s.cooldown<=0){
-    target.energy-=rand(5,8)*((s.traitorTimer||0)>0?.58:s.prisoner?.55:1)*(s.heroStatus?1.3:1);
+    damageSoldier(target,rand(5,8)*((s.traitorTimer||0)>0?.58:s.prisoner?.55:1)*(s.heroStatus?1.3:1),s);
     s.energy=Math.max(s.energy,Math.min(maxSoldierHealth(s),s.energy+1.2));
     s.cooldown=rand(.62,1.05);
     if(target.energy<=0)eliminateSoldier(target,s);
@@ -1334,7 +1361,7 @@ function update(dt){
   const traitorSpeed=(s.traitorTimer||0)>0?.88:1;
   const prisonerSpeed=s.prisoner?.72:1;
   const heroSpeed=s.heroStatus==='active'?1.25:s.heroStatus==='retired'?.72:1;
-  const effectiveSpeed=s.speed*fatigueSpeed*traitorSpeed*prisonerSpeed*heroSpeed;
+  const effectiveSpeed=s.speed*fatigueSpeed*traitorSpeed*prisonerSpeed*heroSpeed*(s.id===playerId&&playerShield ? .62 : 1);
   s.vx=s.vx*.82+ax*effectiveSpeed*.18;s.vy=s.vy*.82+ay*effectiveSpeed*.18;
   s.x=Math.max(14,Math.min(W-14,s.x+s.vx*dt));
   s.y=Math.max(14,Math.min(H-14,s.y+s.vy*dt));
@@ -1357,7 +1384,7 @@ function draw(){
  for(const s of soldiers){
   if(s.active===false)continue;
   const color=TEAM_DEFS[s.team].color;
-  if(s.id===playerId){ctx.beginPath();ctx.arc(s.x,s.y,17,0,Math.PI*2);ctx.strokeStyle="#55f2e8";ctx.lineWidth=2.5;ctx.stroke();ctx.fillStyle="#55f2e8";ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.fillText("YOU",s.x,s.y-22);}
+  if(s.id===playerId){if(playerShield){ctx.beginPath();ctx.arc(s.x,s.y,22,0,Math.PI*2);ctx.strokeStyle="#45c8b5";ctx.lineWidth=4;ctx.stroke();}ctx.beginPath();ctx.arc(s.x,s.y,17,0,Math.PI*2);ctx.strokeStyle="#55f2e8";ctx.lineWidth=2.5;ctx.stroke();ctx.fillStyle="#55f2e8";ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.fillText("YOU",s.x,s.y-22);}
   if(s.memoryTime>0&&s.memory){
    ctx.beginPath();ctx.arc(s.memory.x,s.memory.y,8+Math.min(1,s.memoryTime/5)*5,0,Math.PI*2);
    ctx.strokeStyle=TEAM_DEFS[s.team].color+'55';ctx.lineWidth=1.5;ctx.stroke();
@@ -1487,7 +1514,16 @@ document.getElementById('toggle').onclick=()=>{running=!running;document.getElem
 document.getElementById('reset').onclick=reset;
 function updatePlayerStatus(){const label=document.getElementById('playerStatus');if(!label)return;const unit=soldiers.find(s=>s.id===playerId&&s.active!==false);label.textContent=unit?'Controlling '+TEAM_DEFS[playerTeam].name+' leader #'+unit.id:'No active player leader';}
 document.getElementById('playerTeam').addEventListener('change',e=>{playerTeam=e.target.value;playerId=leaders[playerTeam]?.id||null;updatePlayerStatus();});
-window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){playerKeys.add(key);e.preventDefault();}});
+window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();
+ if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){playerKeys.add(key);e.preventDefault();}
+ if(e.repeat)return;
+ if(key==='q'){playerSwordAttack();e.preventDefault();}
+ if(key==='e'){
+  if(playerShield){playerShield=false;}
+  else if(playerStamina>=8){playerStamina-=8;playerShield=true;playerShieldRaisedAt=clock;}
+  e.preventDefault();
+ }
+});
 window.addEventListener('keyup',e=>playerKeys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>playerKeys.clear());
 const devPanel=document.getElementById('devPanel'),devTeam=document.getElementById('devTeam'),devStatus=document.getElementById('devStatus');
