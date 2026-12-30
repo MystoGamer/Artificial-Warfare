@@ -274,7 +274,34 @@ function makeSoldier(team,x,y){
  return {id:nextId++,team,originalTeam:team,teamJoinTime:clock,defectionCheck:rand(5,10),disloyaltyTime:0,traitorTimer:0,traitorFromTeam:null,ashamedLevel:0,x,y,vx:0,vy:0,energy:rand(70,100),dissatisfaction:10,factionCheck:rand(9,16),respectStats:{teamwork:0,combat:0,decisions:0,thinking:0},target:null,knownDefectorIds:[],
   think:rand(0,.2),cooldown:rand(0,1),bravery:profile.bravery,awareness:profile.awareness,
   speed:profile.speed,memory:null,memoryTime:0,helpX:null,helpY:null,helpTime:0,rescuing:false,helpingAllyId:null,
-  personality,fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium'};
+  personality,relationships:{},relationshipUpdateTimer:rand(1.2,2.4),fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium'};
+}
+function relationshipValue(s,otherId){return Number(s&&s.relationships&&s.relationships[otherId]||0);}
+function adjustRelationship(a,b,amount,reason){
+ if(!a||!b||a===b||!Number.isFinite(amount)||Math.abs(amount)<.001)return;
+ a.relationships=a.relationships||{};b.relationships=b.relationships||{};
+ const oldA=relationshipValue(a,b.id),oldB=relationshipValue(b,a.id);
+ const nextA=Math.max(-100,Math.min(100,oldA+amount));
+ const nextB=Math.max(-100,Math.min(100,oldB+amount));
+ a.relationships[b.id]=nextA;b.relationships[a.id]=nextB;
+ if(Math.abs(nextA-oldA)>=1.4||Math.abs(nextB-oldB)>=1.4){
+  logEvent('RELATIONSHIP','Soldiers #'+a.id+' ('+TEAM_DEFS[a.team].name+') and #'+b.id+' ('+TEAM_DEFS[b.team].name+') relationship '+(amount>0?'improved':'worsened')+' by '+Math.abs(amount).toFixed(1)+' ('+oldA.toFixed(1)+' → '+nextA.toFixed(1)+'). Reason: '+reason+'.');
+ }
+}
+function applyLeaderRelationshipImpact(team,state){
+ const active=state.strategies||[];
+ const aggressive=active.includes('aggressive')||/attack|offensive|aggressive/i.test((state.decision||'')+' '+(state.reason||''));
+ if(!aggressive)return;
+ for(const member of activeTeamMembers(team)){
+  const likedEnemies=soldiers.filter(other=>other.active!==false&&other.team!==team&&relationshipValue(member,other.id)>=20);
+  if(!likedEnemies.length)continue;
+  likedEnemies.sort((a,b)=>relationshipValue(member,b.id)-relationshipValue(member,a.id));
+  const strongest=likedEnemies[0],bond=relationshipValue(member,strongest.id);
+  const increase=Math.min(3.2,bond*.035);
+  member.dissatisfaction=Math.min(100,(member.dissatisfaction||0)+increase);
+  adjustRelationship(member,strongest,-Math.min(2.5,bond*.025),'The leader ordered an aggressive strategy against a soldier they care about');
+  logEvent('RELATIONSHIP CONFLICT',TEAM_DEFS[team].name+' soldier #'+member.id+' disliked the leader\'s aggressive decision because of their positive relationship with '+TEAM_DEFS[strongest.team].name+' soldier #'+strongest.id+'. Dissatisfaction +'+increase.toFixed(1)+'%.');
+ }
 }
 function personalityCohesion(s){
  if(s.personality==='loyal')return 1.35;
@@ -297,7 +324,7 @@ function reset(){
 }
 function debugTeamCounts(){const counts={};for(const team of TEAM_IDS)counts[TEAM_DEFS[team].name]=soldiers.filter(s=>s.active!==false&&s.team===team).length;return counts;}
 function logEvent(category,message){if(!debugEnabled)return;debugEvents.push({n:++debugSequence,time:clock,category:String(category||'EVENT'),message:String(message||'')});if(debugEvents.length>3000)debugEvents.shift();}
-function debugRelationshipSummary(s){const raw=s.relationships||s.relationshipMemory||s.relationshipsById||null;if(!raw)return 'not yet implemented';if(Array.isArray(raw))return raw.map(r=>{if(!r||typeof r!=='object')return String(r);return '#'+(r.id??r.soldierId??'?')+':'+(r.status??r.level??r.value??JSON.stringify(r));}).join(', ')||'none';if(typeof raw==='object')return Object.entries(raw).map(([id,v])=>'#'+id+':'+(typeof v==='object'?JSON.stringify(v):v)).join(', ')||'none';return String(raw);}
+function debugRelationshipSummary(s){const raw=s.relationships||{};const entries=Object.entries(raw).map(([id,value])=>({id:Number(id),value:Number(value)||0})).filter(item=>Math.abs(item.value)>=1).sort((a,b)=>Math.abs(b.value)-Math.abs(a.value)).slice(0,8);return entries.length?entries.map(item=>'#'+item.id+':'+(item.value>0?'+':'')+item.value.toFixed(1)).join(', '):'none yet';}
 function debugTargetLabel(s){return s.target&&s.target.active!==false?'#'+s.target.id+' ('+TEAM_DEFS[s.target.team].name+')':'none';}
 function debugSoldierProfile(s){const state=leaders[s.team],isLeader=state&&state.id===s.id;return 'Soldier #'+s.id+' | team='+TEAM_DEFS[s.team].name+' | personality='+s.personality+' | leader='+(isLeader?'yes':'no')+' | dissatisfaction='+Number(s.dissatisfaction||0).toFixed(1)+'% | energy='+Number(s.energy||0).toFixed(1)+' | fatigue='+Number(s.fatigue||0).toFixed(1)+' | originalTeam='+TEAM_DEFS[s.originalTeam]?.name+' | loyalty='+Number(s.disloyaltyTime||0).toFixed(1)+'s | traitorFrom='+(s.traitorFromTeam?TEAM_DEFS[s.traitorFromTeam].name:'none')+' | traitorTimer='+Number(s.traitorTimer||0).toFixed(1)+'s | ashamed='+Number(s.ashamedLevel||0).toFixed(2)+' | target='+debugTargetLabel(s)+' | relationships='+debugRelationshipSummary(s);}
 function recordDebugSnapshot(reason){if(!debugEnabled)return;const living=soldiers.filter(s=>s.active!==false);debugSnapshots.push({time:clock,reason,profiles:living.map(debugSoldierProfile)});if(debugSnapshots.length>24)debugSnapshots.shift();logEvent('SNAPSHOT','Captured '+living.length+' living soldier profiles ('+reason+').');}
@@ -424,6 +451,7 @@ function setStrategies(state,next,decision,reason){
   state.strategy=cleaned.includes('regroup')?'regroup':cleaned.includes('defend')?'defend':'advance';
   state.decision=decision;
   state.reason=reason;
+  applyLeaderRelationshipImpact(team,state);
   state.lastEvaluation=null;
   const team=Object.keys(leaders).find(key=>leaders[key]===state)||'unknown';logEvent('LEADERSHIP',(TEAM_DEFS[team]?.name||team)+' leader changed strategies: '+cleaned.join(', ')+'. Decision: '+decision+'. Reason: '+reason);debugDecisionSnapshot(team,state,decision,reason);
  }
@@ -966,7 +994,7 @@ function update(dt){
   }
   if(s.helpingAllyId!==null){
    const ally=soldiers.find(u=>u.id===s.helpingAllyId);
-   if(ally&&ally.active!==false&&dist(s,ally)<65&&ally.energy<55){s.respectStats=s.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};s.respectStats.teamwork+=dt*.7;}
+   if(ally&&ally.active!==false&&dist(s,ally)<65&&ally.energy<55){s.respectStats=s.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};s.respectStats.teamwork+=dt*.7;s.relationshipUpdateTimer=(s.relationshipUpdateTimer||0)-dt;if(s.relationshipUpdateTimer<=0){s.relationshipUpdateTimer=2;adjustRelationship(s,ally,1.1,'Repeatedly helping a teammate in need');}}
    const request=ally?helpRequests[s.team].get(ally.id):null;
    if(!ally || ally.active===false || !request || (ally.energy>48 && nearestEnemy(ally)===null)){
     if(request)request.helpers=request.helpers.filter(id=>id!==s.id);
@@ -1006,6 +1034,7 @@ function update(dt){
      if(!ally || ally.active===false || dist(s,ally)>255)continue;
      // Claim immediately, so later soldiers see the reserved slot.
      request.helpers.push(s.id);
+     adjustRelationship(s,ally,1.5,'Volunteered to help a teammate');
      s.helpingAllyId=allyId;s.helpX=ally.x;s.helpY=ally.y;
      s.helpTime=3.5;s.rescuing=true;
      break;
