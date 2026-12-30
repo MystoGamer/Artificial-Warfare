@@ -267,7 +267,8 @@ const leaderProfiles={
  Cautious:{bias:'cautious',description:'Avoids unnecessary risk and values team readiness.'}
 };
 const strategyNames={advance:'Advance',defend:'Defend',regroup:'Regroup',recover:'Recover',protect:'Protect Leader',concentrate:'Concentrate',spread:'Spread Out',aggressive:'Aggressive',cautious:'Cautious',medics:'Medics'};
-function makeSoldier(team,x,y){
+function maxSoldierHealth(s){return s&&s.heroStatus==='active'?150:100;}
+ function makeSoldier(team,x,y){
  const traits=['bold','steady','cautious','loyal','independent'];
  const personality=traits[Math.floor(Math.random()*traits.length)];
  const profile={
@@ -354,7 +355,7 @@ function eliminateSoldier(victim,killer){
    // A returning Hero can revive their original team even if it was eliminated while they were undercover.
    if(retiredTeams.has(origin)){retiredTeams.delete(origin);teamLimit=Math.min(TEAM_IDS.length,teamLimit+1);logEvent('FACTION',TEAM_DEFS[origin].name+' team was restored when Hero #'+victim.id+' returned.');}
    victim.active=true;
-   victim.team=origin;victim.x=rand(TEAM_DEFS[origin].x-65,TEAM_DEFS[origin].x+65);victim.y=rand(TEAM_DEFS[origin].y-55,TEAM_DEFS[origin].y+55);victim.vx=0;victim.vy=0;victim.energy=65;victim.fatigue=20;
+   victim.team=origin;victim.x=rand(TEAM_DEFS[origin].x-65,TEAM_DEFS[origin].x+65);victim.y=rand(TEAM_DEFS[origin].y-55,TEAM_DEFS[origin].y+55);victim.vx=0;victim.vy=0;victim.energy=97.5;victim.fatigue=20;
    victim.doubleAgentStatus=null;victim.doubleAgentInfiltratedTeam=null;victim.doubleAgentOriginTeam=null;victim.doubleAgentKills=0;victim.doubleAgentKnownToTeam=false;victim.target=null;victim.knownDefectorIds=[];victim.dissatisfaction=10;victim.ashamedLevel=0;victim.heroStatus='active';victim.heroTimer=60;victim.traitorTimer=0;victim.traitorFromTeam=null;victim.prisoner=false;victim.prisonerOriginalTeam=null;
    logEvent('DOUBLE AGENT','Exposed double agent #'+victim.id+' returned to '+TEAM_DEFS[origin].name+' as a Hero. Hero status lasts 60 seconds.');return;
   }
@@ -743,7 +744,7 @@ function updateDefections(dt){
   if(s.active===false)continue;
   if(s.heroStatus==='active'){
    s.heroTimer=Math.max(0,(s.heroTimer||0)-dt);
-   if(s.heroTimer<=0){s.heroStatus='retired';logEvent('HERO','Hero #'+s.id+' completed 60 seconds of Hero status and became a Retired Hero. Strength retained.');}
+   if(s.heroTimer<=0){s.heroStatus='retired';s.energy=Math.min(100,s.energy);logEvent('HERO','Hero #'+s.id+' completed 60 seconds of Hero status. Maximum health returned to normal; strength retained.');}
   }
   if(s.prisoner){
    if(activeTeamMembers(s.team).length===1){
@@ -1081,7 +1082,7 @@ function update(dt){
     if(need>18&&range<190&&need/(1+range*.018)>bestNeed){bestNeed=need/(1+range*.018);medicAlly=ally;}
    }
    if(medicAlly&&dist(s,medicAlly)<34){
-    medicAlly.energy=Math.min(100,medicAlly.energy+dt*8);
+    medicAlly.energy=Math.min(maxSoldierHealth(medicAlly),medicAlly.energy+dt*8);
    }
   }
   if(s.helpingAllyId!==null){
@@ -1172,7 +1173,7 @@ function update(dt){
      ax=-dx/d*1.15;ay=-dy/d*1.15;
     }else if(threatDistance<38 && s.cooldown<=0){
      // Briefly defend itself when an opponent gets right beside it.
-     threat.energy-=rand(4,6)*((s.traitorTimer||0)>0?.58:s.prisoner?.55:1)*(s.heroStatus?1.3:1);s.energy=Math.min(100,s.energy+0.8);s.cooldown=rand(.75,1.1);
+     threat.energy-=rand(4,6)*((s.traitorTimer||0)>0?.58:s.prisoner?.55:1)*(s.heroStatus?1.3:1);s.energy=Math.min(maxSoldierHealth(s),s.energy+0.8);s.cooldown=rand(.75,1.1);
      if(threat.energy<=0)eliminateSoldier(threat,s);
      if(leader&&leader!==s){const lx=leader.x-s.x,ly=leader.y-s.y,ld=Math.hypot(lx,ly)||1;ax+=lx/ld*.35;ay+=ly/ld*.35;}
     }else{
@@ -1191,7 +1192,7 @@ function update(dt){
    else if(d>30){ax=dx/d;ay=dy/d;}
    else if(s.cooldown<=0){
     target.energy-=rand(5,8)*((s.traitorTimer||0)>0?.58:s.prisoner?.55:1)*(s.heroStatus?1.3:1);
-    s.energy=Math.min(100,s.energy+1.2);
+    s.energy=Math.min(maxSoldierHealth(s),s.energy+1.2);
     s.cooldown=rand(.62,1.05);
     if(target.energy<=0)eliminateSoldier(target,s);
    }
@@ -1263,7 +1264,7 @@ function update(dt){
    }
   }
   // Medics restore nearby teammates more quickly and stay out of target-seeking mode.
-  if(s.isMedic&&medicAlly&&dist(s,medicAlly)<34) s.energy=Math.min(100,s.energy+dt*.8);
+  if(s.isMedic&&medicAlly&&dist(s,medicAlly)<34) s.energy=Math.min(maxSoldierHealth(s),s.energy+dt*.8);
   // Stronger cohesion: isolated soldiers return toward the nearest teammate group.
   if(!regrouping&&!refusing){
   const allies=alliesNear(s,100);
@@ -1308,7 +1309,7 @@ function update(dt){
   if(movement>12){const heroFatigue=s.heroStatus==='active'?.65:s.heroStatus==='retired'?1.5:1;s.fatigue=Math.min(100,(s.fatigue||0)+dt*(engaged?2.0:1.15)*heroFatigue);}
   else s.fatigue=Math.max(0,(s.fatigue||0)-dt*(regrouping?4.2:2.8));
   const recovery=(regrouping?3.2:((leaders[s.team].strategies||[]).includes('recover')?1.55:.5))*(1-(s.fatigue||0)*.004);
-  s.energy=Math.min(100,s.energy+dt*Math.max(.12,recovery));
+  s.energy=Math.min(maxSoldierHealth(s),s.energy+dt*Math.max(.12,recovery));
  }
  shareSightings();
 }
@@ -1399,7 +1400,7 @@ function draw(){
   ctx.fillStyle=dis<35?'#70d6a3':dis<65?'#ffd166':'#ff7777';
   ctx.fillRect(s.x-9,s.y-19,18*dis/100,3);
   ctx.fillStyle='#263448';ctx.fillRect(s.x-9,s.y-14,18,3);
-  ctx.fillStyle=s.energy>45?'#8ee0a0':'#ffd36e';ctx.fillRect(s.x-9,s.y-14,18*Math.max(0,s.energy)/100,3);
+  const maxHealth=maxSoldierHealth(s);ctx.fillStyle=s.energy>maxHealth*.45?'#8ee0a0':'#ffd36e';ctx.fillRect(s.x-9,s.y-14,18*Math.max(0,Math.min(1,s.energy/maxHealth)),3);
   ctx.fillStyle='#263448';ctx.fillRect(s.x-9,s.y-10,18,2);
   ctx.fillStyle='#f4a261';ctx.fillRect(s.x-9,s.y-10,18*Math.max(0,s.fatigue||0)/100,2);
  }
