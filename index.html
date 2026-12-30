@@ -23,6 +23,7 @@ button:hover{background:#2a3b51}
 .dev-row label{font-size:.82rem;font-weight:650}
 .dev-row input{width:76px;background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7px;padding:7px;font:inherit}
 .dev-status{font-size:.78rem;color:#ffd98a;min-height:1em}
+.debug-panel{border-top:1px solid #665a3d;padding-top:8px;display:grid;gap:7px}.debug-actions{display:flex;gap:6px;flex-wrap:wrap}.debug-actions button{font-size:.76rem}.debug-meta{font-size:.74rem;color:#b8c5d6}.debug-report{width:100%;min-height:170px;box-sizing:border-box;resize:vertical;background:#101925;color:#dce8f7;border:1px solid #43536a;border-radius:7px;padding:8px;font:11px/1.4 ui-monospace,monospace}.debug-on{color:#8ee0a0}.debug-off{color:#ffd166}
 .dev-election-results{border-top:1px solid #665a3d;padding-top:7px;display:grid;gap:6px}
 .dev-election-results strong{font-size:.82rem}
 .dev-election-team{border:1px solid #514a38;border-radius:7px;padding:6px;background:#191a18}
@@ -120,6 +121,13 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
   <section id="devElectionResults" class="dev-election-results" aria-live="polite">
     <strong>Election vote breakdown</strong>
     <p class="note">No election votes recorded yet.</p>
+  </section>
+  <section class="debug-panel" aria-label="Match debug mode">
+    <strong>Match Debug Mode <span id="debugModeState" class="debug-on">ON</span></strong>
+    <p class="note">Records important match events, decisions, reasons, and stat changes. The report resets when a new match starts.</p>
+    <div class="debug-actions"><button id="debugToggle">Pause logging</button><button id="debugCopy">Copy full report</button></div>
+    <div id="debugMeta" class="debug-meta">0 events recorded</div>
+    <textarea id="debugReport" class="debug-report" readonly spellcheck="false" aria-label="Match debug report">Debug report will appear here.</textarea>
   </section>
   <div id="devStatus" class="dev-status" aria-live="polite"></div>
 </section>
@@ -219,6 +227,7 @@ const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),yellowCount=document.getElementById('yellowCount'),greenCount=document.getElementById('greenCount'),status=document.getElementById('status');
 let soldiers=[],running=true,last=0,clock=0,nextId=1;
+let debugEvents=[],debugEnabled=true,debugUiTimer=0,debugSequence=0;
 const TEAM_DEFS={blue:{name:'Blue',color:'#63a7ff',x:125,y:105,dx:1},red:{name:'Red',color:'#ff7777',x:W-125,y:H-105,dx:-1},yellow:{name:'Yellow',color:'#ffd166',x:W-125,y:105,dx:-1},green:{name:'Green',color:'#70d6a3',x:125,y:H-105,dx:1}};
 const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set(),createdTeams=new Set(['blue','red']);let teamLimit=4;
 const rand=(a,b)=>a+Math.random()*(b-a);
@@ -278,15 +287,21 @@ function personalityRetreatThreshold(s){
  return 23;
 }
 function reset(){
+ debugEvents=[];debugSequence=0;debugUiTimer=0;
  soldiers=[];nextId=1;clock=0;retiredTeams.clear();createdTeams.clear();
  for(const team of TEAM_IDS){leaders[team].lastElectionVotes=null;}createdTeams.add('blue');createdTeams.add('red');teamLimit=4;
  for(const team of TEAM_IDS){teamIntel[team]=null;helpRequests[team].clear();const selected=(document.getElementById(team+'Start')?.value||(team==='red'?'defend,recover,protect':'advance,concentrate')).split(',');const state=makeLeaderState(team);Object.assign(state,{strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',strategies:selected,timer:3.5,decision:'Starting orders',reason:'Opening combination selected by player'});leaders[team]=state;}
  for(const team of ['blue','red']){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}
  const types=['Aggressive','Defensive','Balanced','Cautious'];for(const team of TEAM_IDS)leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];status.textContent='Two-team battle running';
+ logEvent('MATCH','New match started. Initial teams: Blue and Red, 14 soldiers each.');refreshDebugReport();
 }
+function debugTeamCounts(){const counts={};for(const team of TEAM_IDS)counts[TEAM_DEFS[team].name]=soldiers.filter(s=>s.active!==false&&s.team===team).length;return counts;}
+function logEvent(category,message){if(!debugEnabled)return;debugEvents.push({n:++debugSequence,time:clock,category:String(category||'EVENT'),message:String(message||'')});if(debugEvents.length>3000)debugEvents.shift();}
+function buildDebugReport(){const counts=debugTeamCounts(),activeTeams=TEAM_IDS.filter(t=>createdTeams.has(t)&&!retiredTeams.has(t));const lines=['ARTIFICIAL WARFARE — MATCH DEBUG REPORT','Match time: '+clock.toFixed(1)+' seconds','Events recorded: '+debugEvents.length,'Logging: '+(debugEnabled?'ON':'PAUSED'),'','CURRENT MATCH SUMMARY','Active teams: '+(activeTeams.map(t=>TEAM_DEFS[t].name).join(', ')||'None'),'Living soldiers: '+soldiers.filter(s=>s.active!==false).length,'Team populations: '+TEAM_IDS.map(t=>TEAM_DEFS[t].name+' '+(counts[TEAM_DEFS[t].name]||0)).join(' | '),'Leaders: '+activeTeams.map(t=>{const l=soldiers.find(s=>s.active!==false&&s.team===t&&s.id===leaders[t].id);return TEAM_DEFS[t].name+' #'+(l?l.id:'none')+' ('+leaders[t].leaderType+')';}).join(' | '),'','EVENT HISTORY'];for(const e of debugEvents)lines.push('['+e.time.toFixed(1)+'s] #'+e.n+' ['+e.category+'] '+e.message);return lines.join('\n');}
+function refreshDebugReport(){const report=document.getElementById('debugReport'),meta=document.getElementById('debugMeta');if(!report||!meta)return;report.value=buildDebugReport();meta.textContent=debugEvents.length+' events recorded · '+(debugEnabled?'logging active':'logging paused')+' · report updates during the match';}
 function soldierRespect(s){const r=s.respectStats||{};return Math.round(Math.min(100,10+Math.min(25,(r.teamwork||0)*6)+Math.min(20,(r.combat||0)*3.3)+Math.min(25,(r.decisions||0)*2.5)+Math.min(20,(r.thinking||0)*2)));}
 function mostRespectedSoldier(list){return [...list].sort((a,b)=>soldierRespect(b)-soldierRespect(a)||(b.respectStats?.decisions||0)-(a.respectStats?.decisions||0)||a.id-b.id)[0]||null;}
-function eliminateSoldier(victim,killer){if(!victim||victim.active===false)return;victim.active=false;if(killer&&killer.team!==victim.team){killer.respectStats=killer.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};killer.respectStats.combat=(killer.respectStats.combat||0)+1;}}
+function eliminateSoldier(victim,killer){if(!victim||victim.active===false)return;victim.active=false;logEvent('ELIMINATION',TEAM_DEFS[victim.team].name+' soldier #'+victim.id+' was eliminated'+(killer?' by '+TEAM_DEFS[killer.team].name+' soldier #'+killer.id:'.'));if(killer&&killer.team!==victim.team){killer.respectStats=killer.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};killer.respectStats.combat=(killer.respectStats.combat||0)+1;}}
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function nearestEnemy(s){
  let best=null,bd=s.awareness;
@@ -404,6 +419,7 @@ function setStrategies(state,next,decision,reason){
   state.decision=decision;
   state.reason=reason;
   state.lastEvaluation=null;
+  const team=Object.keys(leaders).find(key=>leaders[key]===state)||'unknown';logEvent('LEADERSHIP',(TEAM_DEFS[team]?.name||team)+' leader changed strategies: '+cleaned.join(', ')+'. Decision: '+decision+'. Reason: '+reason);
  }
 }
 function learningFeatures(energy,ownCount,enemyCount,threatened,isolated){
@@ -432,13 +448,14 @@ function practiceReward(action,energy,advantage,threat,isolation){
  return .42*(1-energy)+.28*isolation+.2*threat-.1*advantage+noise;
 }
 function trainLeader(team,episodes){
- const brain=learningBrains[team];
+ const brain=learningBrains[team],roundsBefore=brain.rounds;
  for(let i=0;i<episodes;i++){
   const energy=rand(0,1),advantage=rand(-1,1),threat=rand(0,1),isolation=rand(0,1);
   const features=[1,(energy-.5)*2,advantage,threat,(isolation-.5)*2];
   const action=chooseLearnedAction(brain,features,true);
   updateLearnedPolicy(brain,action,features,practiceReward(action,energy,advantage,threat,isolation),false);
  }
+ logEvent('AI TRAINING',TEAM_DEFS[team].name+' leader completed '+(brain.rounds-roundsBefore)+' practice rounds. Total rounds: '+brain.rounds+'.');
 }
 function refreshTrainingUI(){
  trainingMetrics.textContent=TEAM_IDS.map(team=>{const b=learningBrains[team],accuracy=b.rounds?Math.round((b.totalReward/b.rounds+1)*50):0;return TEAM_DEFS[team].name+': '+b.rounds+' practice rounds · '+b.liveUpdates+' live updates · reward index '+accuracy;}).join(' | ');
@@ -449,7 +466,7 @@ function updateLeaders(dt){
   const state=leaders[team],intel=buildLeaderIntel(team);
   const living=soldiers.filter(s=>s.active!==false&&s.team===team);
   let leader=living.find(s=>s.id===state.id);
-  if(!leader&&living.length){const succession=state.id!==null;leader=mostRespectedSoldier(living);state.id=leader.id;if(succession){for(const member of living)member.dissatisfaction=10;state.decision='Leadership succession';state.reason='The previous leader was eliminated; the most respected living soldier took command.';}}
+  if(!leader&&living.length){const succession=state.id!==null;leader=mostRespectedSoldier(living);state.id=leader.id;if(succession){for(const member of living)member.dissatisfaction=10;state.decision='Leadership succession';state.reason='The previous leader was eliminated; the most respected living soldier took command.';logEvent('LEADERSHIP',TEAM_DEFS[team].name+' succession: soldier #'+leader.id+' became leader after the previous leader was eliminated.');}}
   for(const s of living)s.leader=false;
   if(leader)leader.leader=true;
   if(!leader){state.strategy='defeated';state.strategies=[];continue;}
@@ -490,6 +507,7 @@ function updateLeaders(dt){
    const energyChange=avgEnergy-before.energy;
    const reward=Math.max(-1.5,Math.min(1.5,balanceChange*.12+energyChange*.018));
    updateLearnedPolicy(learningBrains[team],before.action,before.features,reward,true);
+   logEvent('AI LEARNING',TEAM_DEFS[team].name+' leader model updated: action '+before.action+', reward '+reward.toFixed(2)+'.');
    state.learningPending=null;
    refreshTrainingUI();
   }
@@ -582,6 +600,7 @@ function createFaction(founderA,founderB){
  for(let i=0;i<10;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));
  const types=['Aggressive','Defensive','Balanced','Cautious'];leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];
  status.textContent=TEAM_DEFS[team].name+' faction formed';
+ logEvent('FACTION',TEAM_DEFS[team].name+' faction founded by soldiers #'+founderA.id+' and #'+founderB.id+'. Added 10 recruits; starting population 12.');
  return true;
 }
 function activeTeamMembers(team){return soldiers.filter(s=>s.active!==false&&s.team===team);}
@@ -608,6 +627,7 @@ function moveSoldierToTeam(s,newTeam,returning=false){
   s.traitorTimer=30;s.traitorFromTeam=oldTeam;s.teamJoinReason='Defected to another team';
  }
  if(leaders[newTeam])leaders[newTeam].decision='New member joined';
+ logEvent(returning?'RETURN':'DEFECTION',TEAM_DEFS[oldTeam].name+' soldier #'+s.id+(returning?' returned to ':' defected to ')+TEAM_DEFS[newTeam].name+'. '+(returning?'Ashamed status applied.':'30-second traitor timer started.'));
  status.textContent=TEAM_DEFS[oldTeam].name+' soldier joined '+TEAM_DEFS[newTeam].name+(returning?' and returned home':'');
  return true;
 }
@@ -672,6 +692,7 @@ function createDevTeam(population){
  soldiers.push(...members);
  if(typeof refreshDevTeamOptions==='function')refreshDevTeamOptions();
  status.textContent=TEAM_DEFS[team].name+' team created in Dev Hub';
+ logEvent('FACTION','Dev Hub created '+TEAM_DEFS[team].name+' with '+population+' soldiers. Leader: #'+(leader?leader.id:'none')+'.');
  return {ok:true,team,count:population};
 }
 function personalityDecisionFit(s,state){
@@ -719,10 +740,12 @@ function updateDissatisfactionAndFactions(dt){
    const fit=personalityDecisionFit(s,state);
    // A decision that clashes with a soldier's personality causes a larger,
    // immediate reaction; compatible decisions gradually rebuild confidence.
-   if(fit<-.55)s.dissatisfaction=Math.min(100,(s.dissatisfaction||10)+3.2);
-   else if(fit<-.1)s.dissatisfaction=Math.min(100,(s.dissatisfaction||10)+1.8);
-   else if(fit>.65)s.dissatisfaction=Math.max(0,(s.dissatisfaction||10)-.65);
-   else if(fit>.2)s.dissatisfaction=Math.max(0,(s.dissatisfaction||10)-.25);
+   const beforeDecisionDissatisfaction=s.dissatisfaction||10;
+   if(fit<-.55)s.dissatisfaction=Math.min(100,beforeDecisionDissatisfaction+3.2);
+   else if(fit<-.1)s.dissatisfaction=Math.min(100,beforeDecisionDissatisfaction+1.8);
+   else if(fit>.65)s.dissatisfaction=Math.max(0,beforeDecisionDissatisfaction-.65);
+   else if(fit>.2)s.dissatisfaction=Math.max(0,beforeDecisionDissatisfaction-.25);
+   if(Math.abs((s.dissatisfaction||0)-beforeDecisionDissatisfaction)>=.2)logEvent('DISSATISFACTION',TEAM_DEFS[s.team].name+' soldier #'+s.id+' reacted to leader decision "'+state.decision+'": '+beforeDecisionDissatisfaction.toFixed(1)+'% → '+s.dissatisfaction.toFixed(1)+'% (personality fit '+fit.toFixed(2)+').');
   }
   s.dissatisfaction=Math.max(0,Math.min(100,(s.dissatisfaction||10)+change*dt));
   s.factionCheck=(s.factionCheck||0)-dt;
@@ -788,6 +811,7 @@ function startElection(team,starter,living,state){
  state.lastElectionVotes=null;
  state.election={time:4,starterId:starter.id,currentLeaderId:current.id,scores:Object.fromEntries(scores),votes};
  state.electionCooldown=15;
+ logEvent('ELECTION',TEAM_DEFS[team].name+' election started by soldier #'+starter.id+'. Candidates: '+living.map(s=>'#'+s.id).join(', ')+'.');
  state.decision='Leadership election started';
  state.reason='Soldiers are voting on whether to keep their leader or choose someone new.';
  return true;
@@ -819,6 +843,7 @@ function updateElections(dt){
       state.reason='The current leader received at least as many votes as all alternative candidates combined and remains in command.';
      }
     }
+    logEvent('ELECTION',TEAM_DEFS[team].name+' election finished. Winner: '+(winner?'soldier #'+winner.id:'none')+'. Votes to keep leader: '+keepVotes+'; votes for alternatives: '+changeVotes+'.');
     state.election=null;
    }
    continue;
@@ -841,7 +866,7 @@ function updateElections(dt){
  }
 }
 function update(dt){
- clock+=dt;
+ clock+=dt;debugUiTimer-=dt;if(debugUiTimer<=0){debugUiTimer=1;refreshDebugReport();}
  updateDissatisfactionAndFactions(dt);
  updateDefections(dt);
  sendStatusReports(dt);
@@ -1236,7 +1261,7 @@ function draw(){
   ctx.fillStyle='#f4a261';ctx.fillRect(s.x-9,s.y-10,18*Math.max(0,s.fatigue||0)/100,2);
  }
  const counts=Object.fromEntries(TEAM_IDS.map(team=>[team,soldiers.filter(s=>s.active!==false&&s.team===team).length]));
- for(const team of TEAM_IDS)if(createdTeams.has(team)&&counts[team]===0&&!retiredTeams.has(team)){retiredTeams.add(team);teamLimit=Math.max(0,teamLimit-1);}
+ for(const team of TEAM_IDS)if(createdTeams.has(team)&&counts[team]===0&&!retiredTeams.has(team)){retiredTeams.add(team);teamLimit=Math.max(0,teamLimit-1);logEvent('FACTION',TEAM_DEFS[team].name+' team was eliminated and permanently retired. Remaining team limit: '+teamLimit+'.');}
  const b=counts.blue,r=counts.red;blueCount.textContent='Blue: '+b;redCount.textContent='Red: '+r;yellowCount.textContent=createdTeams.has('yellow')?'Yellow: '+counts.yellow:'Yellow: not formed';greenCount.textContent=createdTeams.has('green')?'Green: '+counts.green:'Green: not formed';
  bluePlan.textContent='Blue leader: '+leaders.blue.strategy[0].toUpperCase()+leaders.blue.strategy.slice(1);
  redPlan.textContent='Red leader: '+leaders.red.strategy[0].toUpperCase()+leaders.red.strategy.slice(1);
@@ -1299,8 +1324,10 @@ function refreshDevElectionResults(){
 document.getElementById('devToggle').onclick=()=>{
  const open=devPanel.classList.toggle('open');
  document.getElementById('devToggle').setAttribute('aria-expanded',String(open));
- refreshDevElectionResults();
+ refreshDevElectionResults();refreshDebugReport();
 };
+document.getElementById('debugToggle').onclick=()=>{debugEnabled=!debugEnabled;const button=document.getElementById('debugToggle'),state=document.getElementById('debugModeState');button.textContent=debugEnabled?'Pause logging':'Resume logging';state.textContent=debugEnabled?'ON':'PAUSED';state.className=debugEnabled?'debug-on':'debug-off';refreshDebugReport();};
+document.getElementById('debugCopy').onclick=async()=>{const report=document.getElementById('debugReport');report.value=buildDebugReport();try{if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(report.value);else{report.focus();report.select();document.execCommand('copy');}devStatus.textContent='Copied '+debugEvents.length+' debug events and the match summary.';}catch(error){report.focus();report.select();devStatus.textContent='Report selected. Press Ctrl+C to copy it.';}};
 devTeam.onchange=refreshDevElectionResults;
 document.getElementById('devCreateTeam').onclick=()=>{
  const raw=document.getElementById('devNewTeamCount').value.trim();
@@ -1366,7 +1393,7 @@ document.getElementById('trainRed').onclick=()=>{
  trainingStatus.textContent='Red completed 500 accelerated practice rounds.';
 };
 refreshTrainingUI();
-reset();refreshDevTeamOptions();requestAnimationFrame(loop);
+reset();refreshDevTeamOptions();refreshDebugReport();requestAnimationFrame(loop);
 })();
 </script>
 </body>
