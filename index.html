@@ -350,7 +350,10 @@ function eliminateSoldier(victim,killer){
  }
  if(victim.doubleAgentStatus==='exposed'&&killer&&killer.team===victim.doubleAgentInfiltratedTeam){
   const origin=victim.doubleAgentOriginTeam;
-  if(origin&&createdTeams.has(origin)&&!retiredTeams.has(origin)){
+  if(origin&&createdTeams.has(origin)){
+   // A returning Hero can revive their original team even if it was eliminated while they were undercover.
+   if(retiredTeams.has(origin)){retiredTeams.delete(origin);teamLimit=Math.min(TEAM_IDS.length,teamLimit+1);logEvent('FACTION',TEAM_DEFS[origin].name+' team was restored when Hero #'+victim.id+' returned.');}
+   victim.active=true;
    victim.team=origin;victim.x=rand(TEAM_DEFS[origin].x-65,TEAM_DEFS[origin].x+65);victim.y=rand(TEAM_DEFS[origin].y-55,TEAM_DEFS[origin].y+55);victim.vx=0;victim.vy=0;victim.energy=65;victim.fatigue=20;
    victim.doubleAgentStatus=null;victim.doubleAgentInfiltratedTeam=null;victim.doubleAgentOriginTeam=null;victim.doubleAgentKills=0;victim.doubleAgentKnownToTeam=false;victim.target=null;victim.knownDefectorIds=[];victim.dissatisfaction=10;victim.ashamedLevel=0;victim.heroStatus='active';victim.heroTimer=60;victim.traitorTimer=0;victim.traitorFromTeam=null;victim.prisoner=false;victim.prisonerOriginalTeam=null;
    logEvent('DOUBLE AGENT','Exposed double agent #'+victim.id+' returned to '+TEAM_DEFS[origin].name+' as a Hero. Hero status lasts 60 seconds.');return;
