@@ -271,7 +271,7 @@ function makeSoldier(team,x,y){
   loyal:{bravery:rand(.55,.78),speed:rand(41,54),awareness:rand(135,180)},
   independent:{bravery:rand(.5,.75),speed:rand(44,58),awareness:rand(125,175)}
  }[personality];
- return {id:nextId++,team,originalTeam:team,teamJoinTime:clock,defectionCheck:rand(5,10),disloyaltyTime:0,traitorTimer:0,traitorFromTeam:null,ashamedLevel:0,x,y,vx:0,vy:0,energy:rand(70,100),dissatisfaction:10,factionCheck:rand(9,16),respectStats:{teamwork:0,combat:0,decisions:0,thinking:0},target:null,knownDefectorIds:[],
+ return {id:nextId++,team,originalTeam:team,teamJoinTime:clock,defectionCheck:rand(5,10),disloyaltyTime:0,traitorTimer:0,traitorFromTeam:null,doubleAgentStatus:null,doubleAgentInfiltratedTeam:null,doubleAgentOriginTeam:null,doubleAgentKills:0,doubleAgentKnownToTeam:false,prisoner:false,prisonerOriginalTeam:null,ashamedLevel:0,x,y,vx:0,vy:0,energy:rand(70,100),dissatisfaction:10,factionCheck:rand(9,16),respectStats:{teamwork:0,combat:0,decisions:0,thinking:0},target:null,knownDefectorIds:[],
   think:rand(0,.2),cooldown:rand(0,1),bravery:profile.bravery,awareness:profile.awareness,
   speed:profile.speed,memory:null,memoryTime:0,helpX:null,helpY:null,helpTime:0,rescuing:false,helpingAllyId:null,
   personality,relationships:{},relationshipUpdateTimer:rand(1.2,2.4),fatigue:rand(0,12),leader:false,reportTimer:rand(0,.9),suggestion:'',suggestionTime:0,initiative:personality==='independent'?'high':personality==='bold'?'high':personality==='loyal'?'low':personality==='cautious'?'low':'medium'};
@@ -326,7 +326,7 @@ function debugTeamCounts(){const counts={};for(const team of TEAM_IDS)counts[TEA
 function logEvent(category,message){if(!debugEnabled)return;debugEvents.push({n:++debugSequence,time:clock,category:String(category||'EVENT'),message:String(message||'')});if(debugEvents.length>3000)debugEvents.shift();}
 function debugRelationshipSummary(s){const raw=s.relationships||{};const entries=Object.entries(raw).map(([id,value])=>({id:Number(id),value:Number(value)||0})).filter(item=>Math.abs(item.value)>=1).sort((a,b)=>Math.abs(b.value)-Math.abs(a.value)).slice(0,8);return entries.length?entries.map(item=>'#'+item.id+':'+(item.value>0?'+':'')+item.value.toFixed(1)).join(', '):'none yet';}
 function debugTargetLabel(s){return s.target&&s.target.active!==false?'#'+s.target.id+' ('+TEAM_DEFS[s.target.team].name+')':'none';}
-function debugSoldierProfile(s){const state=leaders[s.team],isLeader=state&&state.id===s.id;return 'Soldier #'+s.id+' | team='+TEAM_DEFS[s.team].name+' | personality='+s.personality+' | leader='+(isLeader?'yes':'no')+' | dissatisfaction='+Number(s.dissatisfaction||0).toFixed(1)+'% | energy='+Number(s.energy||0).toFixed(1)+' | fatigue='+Number(s.fatigue||0).toFixed(1)+' | originalTeam='+TEAM_DEFS[s.originalTeam]?.name+' | loyalty='+Number(s.disloyaltyTime||0).toFixed(1)+'s | traitorFrom='+(s.traitorFromTeam?TEAM_DEFS[s.traitorFromTeam].name:'none')+' | traitorTimer='+Number(s.traitorTimer||0).toFixed(1)+'s | ashamed='+Number(s.ashamedLevel||0).toFixed(2)+' | target='+debugTargetLabel(s)+' | relationships='+debugRelationshipSummary(s);}
+function debugSoldierProfile(s){const state=leaders[s.team],isLeader=state&&state.id===s.id;return 'Soldier #'+s.id+' | team='+TEAM_DEFS[s.team].name+' | personality='+s.personality+' | leader='+(isLeader?'yes':'no')+' | dissatisfaction='+Number(s.dissatisfaction||0).toFixed(1)+'% | energy='+Number(s.energy||0).toFixed(1)+' | fatigue='+Number(s.fatigue||0).toFixed(1)+' | originalTeam='+TEAM_DEFS[s.originalTeam]?.name+' | loyalty='+Number(s.disloyaltyTime||0).toFixed(1)+'s | traitorFrom='+(s.traitorFromTeam?TEAM_DEFS[s.traitorFromTeam].name:'none')+' | traitorTimer='+Number(s.traitorTimer||0).toFixed(1)+'s | doubleAgent='+String(s.doubleAgentStatus||'none')+' | doubleAgentKills='+Number(s.doubleAgentKills||0)+' | prisoner='+(s.prisoner?'yes':'no')+' | ashamed='+Number(s.ashamedLevel||0).toFixed(2)+' | target='+debugTargetLabel(s)+' | relationships='+debugRelationshipSummary(s);}
 function recordDebugSnapshot(reason){if(!debugEnabled)return;const living=soldiers.filter(s=>s.active!==false);debugSnapshots.push({time:clock,reason,profiles:living.map(debugSoldierProfile)});if(debugSnapshots.length>24)debugSnapshots.shift();logEvent('SNAPSHOT','Captured '+living.length+' living soldier profiles ('+reason+').');}
 function trackDebugStateChanges(){if(!debugEnabled)return;for(const s of soldiers){if(s.active===false)continue;const target=s.target&&s.target.active!==false?s.target.id:null,previousTarget=debugLastTargets.get(s.id);if(debugLastTargets.has(s.id)&&previousTarget!==target)logEvent('TARGET','Soldier #'+s.id+' ('+TEAM_DEFS[s.team].name+') target changed: '+(previousTarget===null?'none':'#'+previousTarget)+' → '+(target===null?'none':'#'+target)+'.');debugLastTargets.set(s.id,target);const previousTeam=debugLastTeams.get(s.id);if(previousTeam&&previousTeam!==s.team)logEvent('TEAM CHANGE','Soldier #'+s.id+' moved from '+TEAM_DEFS[previousTeam].name+' to '+TEAM_DEFS[s.team].name+'.');debugLastTeams.set(s.id,s.team);const relationship=debugRelationshipSummary(s);const previousRelationship=debugLastRelationships.get(s.id);if(previousRelationship!==undefined&&previousRelationship!==relationship&&relationship!=='not yet implemented')logEvent('RELATIONSHIP','Soldier #'+s.id+' relationship memory changed: '+relationship+'.');debugLastRelationships.set(s.id,relationship);}}
 function debugDecisionSnapshot(team,state,decision,reason){if(!debugEnabled)return;const own=soldiers.filter(s=>s.active!==false&&s.team===team),enemies=soldiers.filter(s=>s.active!==false&&s.team!==team),intel=buildLeaderIntel(team),avgEnergy=own.length?own.reduce((n,s)=>n+s.energy,0)/own.length:0;const nearest=enemies.length?Math.min(...own.flatMap(a=>enemies.map(e=>dist(a,e)))):Infinity;logEvent('DECISION SNAPSHOT',TEAM_DEFS[team].name+' leader #'+state.id+' chose '+decision+' ['+(state.strategies||[]).join(', ')+'] because: '+reason+' | own='+own.length+' enemies='+enemies.length+' avgEnergy='+avgEnergy.toFixed(1)+' threatened='+intel.threatened+' enemyContact='+intel.enemyContact+' isolated='+intel.isolated+' nearestThreat='+(Number.isFinite(nearest)?nearest.toFixed(1):'none')+'.');}
@@ -334,13 +334,39 @@ function buildDebugReport(){const counts=debugTeamCounts(),activeTeams=TEAM_IDS.
 function refreshDebugReport(){const report=document.getElementById('debugReport'),meta=document.getElementById('debugMeta');if(!report||!meta)return;report.value=buildDebugReport();meta.textContent=debugEvents.length+' events recorded · '+(debugEnabled?'logging active':'logging paused')+' · report updates during the match';}
 function soldierRespect(s){const r=s.respectStats||{};return Math.round(Math.min(100,10+Math.min(25,(r.teamwork||0)*6)+Math.min(20,(r.combat||0)*3.3)+Math.min(25,(r.decisions||0)*2.5)+Math.min(20,(r.thinking||0)*2)));}
 function mostRespectedSoldier(list){return [...list].sort((a,b)=>soldierRespect(b)-soldierRespect(a)||(b.respectStats?.decisions||0)-(a.respectStats?.decisions||0)||a.id-b.id)[0]||null;}
-function eliminateSoldier(victim,killer){if(!victim||victim.active===false)return;victim.active=false;logEvent('ELIMINATION',TEAM_DEFS[victim.team].name+' soldier #'+victim.id+' was eliminated'+(killer?' by '+TEAM_DEFS[killer.team].name+' soldier #'+killer.id:'.'));if(killer&&killer.team!==victim.team){killer.respectStats=killer.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};killer.respectStats.combat=(killer.respectStats.combat||0)+1;}}
+function eliminateSoldier(victim,killer){
+ if(!victim||victim.active===false)return;
+ if(victim.doubleAgentStatus==='undercover'&&killer&&killer.team===victim.doubleAgentInfiltratedTeam){
+  victim.doubleAgentStatus=null;victim.prisoner=true;victim.prisonerOriginalTeam=victim.doubleAgentOriginTeam||victim.originalTeam;
+  victim.energy=75;victim.fatigue=15;victim.x=rand(TEAM_DEFS[victim.team].x-55,TEAM_DEFS[victim.team].x+55);victim.y=rand(TEAM_DEFS[victim.team].y-55,TEAM_DEFS[victim.team].y+55);victim.target=null;
+  logEvent('CAPTURE','Soldier #'+victim.id+' was captured by '+TEAM_DEFS[killer.team].name+' and became a prisoner.');return;
+ }
+ if(victim.doubleAgentStatus==='exposed'&&killer&&killer.team===victim.doubleAgentInfiltratedTeam){
+  const origin=victim.doubleAgentOriginTeam;
+  if(origin&&createdTeams.has(origin)&&!retiredTeams.has(origin)){
+   victim.team=origin;victim.x=rand(TEAM_DEFS[origin].x-65,TEAM_DEFS[origin].x+65);victim.y=rand(TEAM_DEFS[origin].y-55,TEAM_DEFS[origin].y+55);victim.vx=0;victim.vy=0;victim.energy=65;victim.fatigue=20;
+   victim.doubleAgentStatus=null;victim.doubleAgentInfiltratedTeam=null;victim.doubleAgentOriginTeam=null;victim.doubleAgentKills=0;victim.doubleAgentKnownToTeam=false;victim.target=null;victim.knownDefectorIds=[];victim.dissatisfaction=22;victim.ashamedLevel=1;
+   logEvent('DOUBLE AGENT','Exposed double agent #'+victim.id+' was eliminated by the infiltrated team and returned to '+TEAM_DEFS[origin].name+'.');return;
+  }
+ }
+ if(victim.prisoner){victim.active=false;logEvent('ELIMINATION','Prisoner #'+victim.id+' was eliminated and did not respawn.');return;}
+ victim.active=false;
+ logEvent('ELIMINATION',TEAM_DEFS[victim.team].name+' soldier #'+victim.id+' was eliminated'+(killer?' by '+TEAM_DEFS[killer.team].name+' soldier #'+killer.id:'.'));
+ if(killer&&killer.team!==victim.team){
+  killer.respectStats=killer.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};killer.respectStats.combat=(killer.respectStats.combat||0)+1;
+  if(killer.doubleAgentStatus==='undercover'&&victim.team===killer.doubleAgentInfiltratedTeam){killer.doubleAgentKills=(killer.doubleAgentKills||0)+1;if(killer.doubleAgentKills>=5){killer.doubleAgentStatus='exposed';killer.doubleAgentKnownToTeam=true;logEvent('DOUBLE AGENT','Double agent #'+killer.id+' reached five personal eliminations; cover blown.');}}
+ }
+}
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function canTarget(attacker,target){
+ if(!attacker||!target||target.active===false||attacker.team===target.team)return false;
+ if(target.doubleAgentStatus==='undercover'&&attacker.team===target.doubleAgentInfiltratedTeam&&!target.doubleAgentKnownToTeam)return false;
+ if(attacker.doubleAgentStatus==='undercover')return target.team===attacker.doubleAgentInfiltratedTeam;
+ return true;
+}
 function nearestEnemy(s){
  let best=null,bd=s.awareness;
- for(const o of soldiers)if(o.active!==false&&o.team!==s.team){
-  const d=dist(s,o);if(d<bd){best=o;bd=d;}
- }
+ for(const o of soldiers)if(canTarget(s,o)){const d=dist(s,o);if(d<bd){best=o;bd=d;}}
  return best;
 }
 function activeDefectorsFor(team){
@@ -656,18 +682,36 @@ function moveSoldierToTeam(s,newTeam,returning=false){
  s.independentOrder=null;s.independentOrderTime=0;s.refusalCooldown=rand(2,5);
  s.teamJoinTime=clock;s.disloyaltyTime=0;s.dissatisfaction=returning?22:35;
  if(returning){
-  s.ashamedLevel=1;s.traitorTimer=0;s.traitorFromTeam=null;s.teamJoinReason='Returned to original team';
+  s.ashamedLevel=1;s.traitorTimer=0;s.traitorFromTeam=null;s.doubleAgentStatus=null;s.doubleAgentInfiltratedTeam=null;s.doubleAgentOriginTeam=null;s.doubleAgentKills=0;s.doubleAgentKnownToTeam=false;s.prisoner=false;s.prisonerOriginalTeam=null;s.teamJoinReason='Returned to original team';
+ }else if(Math.random()<.10){
+  s.traitorTimer=0;s.traitorFromTeam=null;s.doubleAgentStatus='undercover';s.doubleAgentInfiltratedTeam=newTeam;s.doubleAgentOriginTeam=oldTeam;s.doubleAgentKills=0;s.doubleAgentKnownToTeam=false;s.teamJoinReason='Secret double agent';
+  logEvent('DOUBLE AGENT','Soldier #'+s.id+' defected from '+TEAM_DEFS[oldTeam].name+' to '+TEAM_DEFS[newTeam].name+' as an undercover double agent.');
  }else{
-  s.traitorTimer=30;s.traitorFromTeam=oldTeam;s.teamJoinReason='Defected to another team';
+  s.traitorTimer=30;s.traitorFromTeam=oldTeam;s.doubleAgentStatus=null;s.doubleAgentInfiltratedTeam=null;s.doubleAgentOriginTeam=null;s.doubleAgentKills=0;s.doubleAgentKnownToTeam=false;s.teamJoinReason='Defected to another team';
  }
  if(leaders[newTeam])leaders[newTeam].decision='New member joined';
- logEvent(returning?'RETURN':'DEFECTION',TEAM_DEFS[oldTeam].name+' soldier #'+s.id+(returning?' returned to ':' defected to ')+TEAM_DEFS[newTeam].name+'. '+(returning?'Ashamed status applied.':'30-second traitor timer started.'));
+ if(returning)logEvent('RETURN',TEAM_DEFS[oldTeam].name+' soldier #'+s.id+' returned to '+TEAM_DEFS[newTeam].name+'. Ashamed status applied.');
+ else if(s.doubleAgentStatus!=='undercover')logEvent('DEFECTION',TEAM_DEFS[oldTeam].name+' soldier #'+s.id+' defected to '+TEAM_DEFS[newTeam].name+'. 30-second traitor timer started.');
  status.textContent=TEAM_DEFS[oldTeam].name+' soldier joined '+TEAM_DEFS[newTeam].name+(returning?' and returned home':'');
  return true;
 }
 function updateDefections(dt){
  for(const s of soldiers){
   if(s.active===false)continue;
+  if(s.prisoner){
+   if(activeTeamMembers(s.team).length===1){
+    const origin=s.prisonerOriginalTeam,oldTeam=s.team;
+    if(origin&&createdTeams.has(origin)&&!retiredTeams.has(origin)){
+     s.team=origin;s.x=rand(TEAM_DEFS[origin].x-65,TEAM_DEFS[origin].x+65);s.y=rand(TEAM_DEFS[origin].y-55,TEAM_DEFS[origin].y+55);s.vx=0;s.vy=0;s.prisoner=false;s.prisonerOriginalTeam=null;s.energy=65;s.fatigue=15;s.dissatisfaction=22;s.ashamedLevel=0;s.target=null;s.knownDefectorIds=[];
+     logEvent('PRISONER ESCAPE','Last surviving prisoner #'+s.id+' escaped '+TEAM_DEFS[oldTeam].name+' and returned to '+TEAM_DEFS[origin]+'.');
+    }
+   }
+   continue;
+  }
+  if(s.doubleAgentStatus){
+   if(s.doubleAgentStatus==='undercover'&&!s.doubleAgentKnownToTeam&&Math.random()<dt*.002){s.doubleAgentKnownToTeam=true;logEvent('DOUBLE AGENT',TEAM_DEFS[s.team].name+' began suspecting undercover soldier #'+s.id+'.');}
+   continue;
+  }
   s.traitorTimer=Math.max(0,(s.traitorTimer||0)-dt);
   if(s.traitorTimer<=0)s.traitorFromTeam=null;
   if((s.ashamedLevel||0)>0){
@@ -1080,7 +1124,7 @@ function update(dt){
      ax=-dx/d*1.15;ay=-dy/d*1.15;
     }else if(threatDistance<38 && s.cooldown<=0){
      // Briefly defend itself when an opponent gets right beside it.
-     threat.energy-=rand(4,6)*((s.traitorTimer||0)>0?.58:1);s.energy=Math.min(100,s.energy+0.8);s.cooldown=rand(.75,1.1);
+     threat.energy-=rand(4,6)*((s.traitorTimer||0)>0?.58:s.prisoner?.55:1);s.energy=Math.min(100,s.energy+0.8);s.cooldown=rand(.75,1.1);
      if(threat.energy<=0)eliminateSoldier(threat,s);
      if(leader&&leader!==s){const lx=leader.x-s.x,ly=leader.y-s.y,ld=Math.hypot(lx,ly)||1;ax+=lx/ld*.35;ay+=ly/ld*.35;}
     }else{
@@ -1098,7 +1142,7 @@ function update(dt){
    if(low){ax=-dx/d;ay=-dy/d;s.respectStats=s.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};s.respectStats.decisions+=.018;}
    else if(d>30){ax=dx/d;ay=dy/d;}
    else if(s.cooldown<=0){
-    target.energy-=rand(5,8)*((s.traitorTimer||0)>0?.58:1);
+    target.energy-=rand(5,8)*((s.traitorTimer||0)>0?.58:s.prisoner?.55:1);
     s.energy=Math.min(100,s.energy+1.2);
     s.cooldown=rand(.62,1.05);
     if(target.energy<=0)eliminateSoldier(target,s);
@@ -1205,7 +1249,8 @@ function update(dt){
   const mag=Math.hypot(ax,ay)||1;ax/=mag;ay/=mag;
   const fatigueSpeed=Math.max(.68,1-(s.fatigue||0)*.0032);
   const traitorSpeed=(s.traitorTimer||0)>0?.88:1;
-  const effectiveSpeed=s.speed*fatigueSpeed*traitorSpeed;
+  const prisonerSpeed=s.prisoner?.72:1;
+  const effectiveSpeed=s.speed*fatigueSpeed*traitorSpeed*prisonerSpeed;
   s.vx=s.vx*.82+ax*effectiveSpeed*.18;s.vy=s.vy*.82+ay*effectiveSpeed*.18;
   s.x=Math.max(14,Math.min(W-14,s.x+s.vx*dt));
   s.y=Math.max(14,Math.min(H-14,s.y+s.vy*dt));
@@ -1273,6 +1318,13 @@ function draw(){
    ctx.beginPath();ctx.moveTo(-4,0);ctx.lineTo(4,0);ctx.moveTo(0,-4);ctx.lineTo(0,4);ctx.stroke();
    ctx.restore();
   }
+  if(s.doubleAgentStatus==='undercover'||s.doubleAgentStatus==='exposed'){
+   ctx.save();ctx.fillStyle='#fff';ctx.strokeStyle='#101722';ctx.lineWidth=2;
+   if(s.doubleAgentStatus==='undercover'){ctx.beginPath();ctx.moveTo(s.x-4,s.y-4);ctx.lineTo(s.x+4,s.y+4);ctx.moveTo(s.x+4,s.y-4);ctx.lineTo(s.x-4,s.y+4);ctx.stroke();}
+   else{ctx.beginPath();ctx.arc(s.x,s.y,2.5,0,Math.PI*2);ctx.fill();ctx.stroke();}
+   ctx.restore();
+  }
+  if(s.prisoner){ctx.fillStyle='#080b10';ctx.fillRect(s.x-2,s.y-7,4,14);}
   if((s.traitorTimer||0)>0||(s.ashamedLevel||0)>.01){
    // Center the status mark directly over the soldier, not beside the status bars.
    ctx.save();ctx.translate(s.x,s.y);
