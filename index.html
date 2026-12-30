@@ -33,7 +33,7 @@ button:hover{background:#2a3b51}
 .stats{display:flex;gap:6px 12px;flex-wrap:wrap;margin:2px 0;font-size:.82rem}
 .blue{color:#65a9ff}.red{color:#ff8585}
 canvas{width:100%;height:auto;display:block;border:1px solid #34445a;border-radius:10px;background:#172334}
-.player-pick{display:flex;align-items:center;gap:6px;font-size:.82rem;font-weight:650}.player-pick select{width:auto;min-width:88px}.player-status{font-size:.78rem;color:#7cebe3;padding:4px 7px;border:1px solid #287b79;border-radius:7px}
+.selection-tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.selection-tools span{font-size:.78rem;color:#9fe8e2}.command-menu{display:none;gap:6px;flex-wrap:wrap;padding:8px;border:1px solid #287b79;border-radius:9px;background:#142b32}.command-menu.open{display:flex}.command-menu strong,.command-menu small{width:100%}.command-menu strong{font-size:.82rem;color:#9fe8e2}.command-menu small{color:#ffd98a}.command-menu button{font-size:.78rem}.player-pick{display:flex;align-items:center;gap:6px;font-size:.82rem;font-weight:650}.player-pick select{width:auto;min-width:88px}.player-status{font-size:.78rem;color:#7cebe3;padding:4px 7px;border:1px solid #287b79;border-radius:7px}
 .note{font-size:.78rem}
 .legend{display:flex;gap:5px 12px;flex-wrap:wrap;color:#c5d1e0;font-size:.75rem;margin-top:7px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
@@ -74,6 +74,8 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <label class="player-pick">Play as <select id="playerTeam"><option value="blue">Blue</option><option value="red">Red</option></select></label>
 <span id="playerStatus" class="player-status">Player: Blue leader</span>
 <button id="combatMode">Combat: Automatic</button>
+<div class="selection-tools"><button id="selectAll">Select all friendly</button><span id="selectionCount">Selected: 0</span><button id="openCommands">Commands</button></div>
+<section id="commandMenu" class="command-menu" aria-label="Soldier commands"><strong>Command selected soldiers</strong><button data-command="attack">Attack</button><button data-command="defend">Defend</button><button data-command="move">Move</button><button data-command="follow">Follow</button><button data-command="regroup">Regroup</button><button data-command="retreat">Retreat</button><button id="cancelCommand">Cancel</button><small id="commandHint">Choose an order. The battle is paused.</small></section>
 <button id="add">Add 5 soldiers to each active team</button>
 <button id="devToggle" aria-expanded="false">Dev Tools</button>
 </div>
@@ -334,6 +336,7 @@ function personalityRetreatThreshold(s){
  return 23;
 }
 function reset(){
+ selectedSoldierIds.clear();pendingPlayerCommand=null;selectionDrag=null;updateSelectionUI();hideCommandMenu();
  debugEvents=[];debugSequence=0;debugUiTimer=0;debugSnapshotTimer=15;debugSnapshots=[];debugLastTargets.clear();debugLastTeams.clear();debugLastRelationships.clear();
  soldiers=[];nextId=1;clock=0;retiredTeams.clear();createdTeams.clear();
  teamMorale=Object.fromEntries(TEAM_IDS.map(t=>[t,65]));moralePopulationBaseline=Object.fromEntries(TEAM_IDS.map(t=>[t,14]));
@@ -1207,6 +1210,7 @@ function update(dt){
     ax+=Math.cos(angle)*.55;ay+=Math.sin(angle)*.55;
    }
   }
+  if(s.playerOrder&&s.playerOrder.type==="attack"){const marked=s.playerOrder.target;if(marked&&marked.active!==false&&marked.team!==s.team)s.target=marked;else s.playerOrder=null;}
   const target=(s.isMedic)?null:(refusing?(s.target&&s.target.active!==false?s.target:null):(regrouping?null:(s.target&&s.target.active!==false?s.target:null)));
   const allies=alliesNear(s,100);
   const activeStrategies=leaders[s.team].strategies||[];
@@ -1355,6 +1359,12 @@ function update(dt){
    if(d>0&&(a.ashamedLevel||0)>.05&&d<92){const avoid=(a.ashamedLevel||0)*1.15;ax+=dx/d*avoid;ay+=dy/d*avoid;}
   }
   }
+  if(s.playerOrder&&!refusing){
+   const order=s.playerOrder;
+   if(order.type==="move"||order.type==="defend"||order.type==="regroup"){const dx=order.x-s.x,dy=order.y-s.y,d=Math.hypot(dx,dy)||1;if(d>(order.type==="defend"?28:13)){ax=dx/d*1.8;ay=dy/d*1.8;}else if(order.type!=="defend")s.playerOrder=null;}
+   else if(order.type==="follow"){const mate=order.target;if(mate&&mate.active!==false&&mate.team===s.team){const dx=mate.x-s.x,dy=mate.y-s.y,d=Math.hypot(dx,dy)||1;if(d>48){ax=dx/d*1.7;ay=dy/d*1.7;}else{ax=0;ay=0;}}else s.playerOrder=null;}
+   else if(order.type==="retreat"){const threat=nearestEnemy(s);if(threat){const dx=s.x-threat.x,dy=s.y-threat.y,d=Math.hypot(dx,dy)||1;ax=dx/d*1.8;ay=dy/d*1.8;}else s.playerOrder=null;}
+  }
   if(s.id===playerId){
    ax=(playerKeys.has("d")||playerKeys.has("arrowright")?1:0)-(playerKeys.has("a")||playerKeys.has("arrowleft")?1:0);
    ay=(playerKeys.has("s")||playerKeys.has("arrowdown")?1:0)-(playerKeys.has("w")||playerKeys.has("arrowup")?1:0);
@@ -1387,6 +1397,7 @@ function draw(){
  for(const s of soldiers){
   if(s.active===false)continue;
   const color=TEAM_DEFS[s.team].color;
+  if(selectedSoldierIds.has(s.id)){ctx.beginPath();ctx.arc(s.x,s.y,12,0,Math.PI*2);ctx.strokeStyle="#f5df76";ctx.lineWidth=2;ctx.stroke();}
   if(s.id===playerId){if(playerShield){ctx.beginPath();ctx.arc(s.x,s.y,22,0,Math.PI*2);ctx.strokeStyle="#45c8b5";ctx.lineWidth=4;ctx.stroke();}ctx.beginPath();ctx.arc(s.x,s.y,17,0,Math.PI*2);ctx.strokeStyle="#55f2e8";ctx.lineWidth=2.5;ctx.stroke();ctx.fillStyle="#55f2e8";ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.fillText("YOU",s.x,s.y-22);}
   if(s.memoryTime>0&&s.memory){
    ctx.beginPath();ctx.arc(s.memory.x,s.memory.y,8+Math.min(1,s.memoryTime/5)*5,0,Math.PI*2);
@@ -1521,6 +1532,20 @@ const combatModeButton=document.getElementById('combatMode');
 function updateCombatModeButton(){if(combatModeButton)combatModeButton.textContent='Combat: '+(playerAutoCombat?'Automatic':'Manual');}
 combatModeButton.addEventListener('click',()=>{playerAutoCombat=!playerAutoCombat;updateCombatModeButton();});
 updateCombatModeButton();
+const selectedSoldierIds=new Set();let pendingPlayerCommand=null,commandResumeRunning=true,selectionDrag=null;
+const commandMenu=document.getElementById("commandMenu"),commandHint=document.getElementById("commandHint");
+function updateSelectionUI(){document.getElementById("selectionCount").textContent="Selected: "+selectedSoldierIds.size;}
+function hideCommandMenu(){commandMenu.classList.remove("open");pendingPlayerCommand=null;}
+function showCommandMenu(){if(!selectedSoldierIds.size)return;commandResumeRunning=running;running=false;document.getElementById("toggle").textContent="Resume";commandMenu.classList.add("open");commandHint.textContent="Choose an order. The battle is paused.";}
+function finishPlayerCommand(){hideCommandMenu();running=commandResumeRunning;document.getElementById("toggle").textContent=running?"Pause":"Resume";}
+document.getElementById("openCommands").onclick=showCommandMenu;
+document.getElementById("selectAll").onclick=()=>{selectedSoldierIds.clear();for(const s of soldiers)if(s.active!==false&&s.team===playerTeam)selectedSoldierIds.add(s.id);updateSelectionUI();};
+document.getElementById("cancelCommand").onclick=finishPlayerCommand;
+commandMenu.querySelectorAll("[data-command]").forEach(b=>b.addEventListener("click",()=>{pendingPlayerCommand=b.dataset.command;commandHint.textContent=({attack:"Click an enemy soldier.",follow:"Click a friendly soldier.",move:"Click a destination.",defend:"Click the position to defend.",regroup:"Click the rally point.",retreat:"Click the battlefield to confirm retreat."})[pendingPlayerCommand];}));
+function issuePlayerOrder(type,target){let accepted=0,refused=0;for(const id of selectedSoldierIds){const s=soldiers.find(u=>u.id===id&&u.active!==false&&u.team===playerTeam);if(!s)continue;const fit=personalityDecisionFit(s,leaders[s.team]);const refusal=.12+(s.dissatisfaction||0)*.003+(s.personality==="independent"?.16:0)+(fit<0?.18:0)-(s.personality==="loyal"?.12:0);if(Math.random()<Math.max(.04,Math.min(.72,refusal))){refused++;continue;}s.playerOrder={type,...target};accepted++;}logEvent("PLAYER ORDER","Player order "+type+": "+accepted+" accepted, "+refused+" refused.");commandHint.textContent=accepted+" accepted; "+refused+" refused. Their choices remain independent.";finishPlayerCommand();}
+canvas.addEventListener("pointerdown",e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;if(pendingPlayerCommand){const hit=soldiers.filter(s=>s.active!==false&&Math.hypot(s.x-x,s.y-y)<15).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];if(pendingPlayerCommand==="attack"&&hit&&hit.team!==playerTeam)issuePlayerOrder("attack",{target:hit});else if(pendingPlayerCommand==="follow"&&hit&&hit.team===playerTeam)issuePlayerOrder("follow",{target:hit});else if(["move","defend","regroup","retreat"].includes(pendingPlayerCommand))issuePlayerOrder(pendingPlayerCommand,{x,y});else commandHint.textContent="Choose a valid target.";return;}selectionDrag={x,y,cx:x,cy:y};canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener("pointermove",e=>{if(!selectionDrag)return;const r=canvas.getBoundingClientRect();selectionDrag.cx=(e.clientX-r.left)*W/r.width;selectionDrag.cy=(e.clientY-r.top)*H/r.height;});
+canvas.addEventListener("pointerup",e=>{if(!selectionDrag)return;const b=selectionDrag,r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height,drag=Math.hypot(b.cx-b.x,b.cy-b.y)>8;if(drag){const l=Math.min(b.x,b.cx),rt=Math.max(b.x,b.cx),t=Math.min(b.y,b.cy),bt=Math.max(b.y,b.cy);for(const s of soldiers)if(s.active!==false&&s.team===playerTeam&&s.x>=l&&s.x<=rt&&s.y>=t&&s.y<=bt)selectedSoldierIds.add(s.id);}else{const hit=soldiers.filter(s=>s.active!==false&&s.team===playerTeam&&Math.hypot(s.x-x,s.y-y)<16).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];if(hit){if(e.shiftKey){selectedSoldierIds.has(hit.id)?selectedSoldierIds.delete(hit.id):selectedSoldierIds.add(hit.id);}else{selectedSoldierIds.clear();selectedSoldierIds.add(hit.id);}}else if(!e.shiftKey)selectedSoldierIds.clear();}selectionDrag=null;updateSelectionUI();});
 window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();
  if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){playerKeys.add(key);e.preventDefault();}
  if(e.repeat)return;
