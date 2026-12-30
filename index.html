@@ -33,6 +33,7 @@ button:hover{background:#2a3b51}
 .stats{display:flex;gap:6px 12px;flex-wrap:wrap;margin:2px 0;font-size:.82rem}
 .blue{color:#65a9ff}.red{color:#ff8585}
 canvas{width:100%;height:auto;display:block;border:1px solid #34445a;border-radius:10px;background:#172334}
+.player-pick{display:flex;align-items:center;gap:6px;font-size:.82rem;font-weight:650}.player-pick select{width:auto;min-width:88px}.player-status{font-size:.78rem;color:#7cebe3;padding:4px 7px;border:1px solid #287b79;border-radius:7px}
 .note{font-size:.78rem}
 .legend{display:flex;gap:5px 12px;flex-wrap:wrap;color:#c5d1e0;font-size:.75rem;margin-top:7px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
@@ -70,6 +71,8 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <div class="controls">
 <button id="toggle">Pause</button>
 <button id="reset">Restart battle</button>
+<label class="player-pick">Play as <select id="playerTeam"><option value="blue">Blue</option><option value="red">Red</option></select></label>
+<span id="playerStatus" class="player-status">Player: Blue leader</span>
 <button id="add">Add 5 soldiers to each active team</button>
 <button id="devToggle" aria-expanded="false">Dev Tools</button>
 </div>
@@ -221,7 +224,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <span>Thin line: current target</span>
 <span>Faint ring: remembered enemy location</span>
 <span>Cyan ring: assigned helper</span>
-<span>Gold star and ring: team leader</span>
+<span>Gold star and ring: team leader</span><span>Cyan ring: player-controlled leader</span>
 <span>Bar above health: dissatisfaction</span><span>Small orange bar: fatigue</span><span>Red +: medic</span>
 </div>
 </section>
@@ -234,6 +237,7 @@ const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),yellowCount=document.getElementById('yellowCount'),greenCount=document.getElementById('greenCount'),status=document.getElementById('status');
 let soldiers=[],running=true,last=0,clock=0,nextId=1,electionsEnabled=true,forceNextDoubleAgent=false;
+let playerTeam="blue",playerId=null;const playerKeys=new Set();
 let debugEvents=[],debugEnabled=true,debugUiTimer=0,debugSequence=0,debugSnapshotTimer=15,debugSnapshots=[],debugLastTargets=new Map(),debugLastTeams=new Map(),debugLastRelationships=new Map();
 const TEAM_DEFS={blue:{name:'Blue',color:'#63a7ff',x:125,y:105,dx:1},red:{name:'Red',color:'#ff7777',x:W-125,y:H-105,dx:-1},yellow:{name:'Yellow',color:'#ffd166',x:W-125,y:105,dx:-1},green:{name:'Green',color:'#70d6a3',x:125,y:H-105,dx:1}};
 const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set(),createdTeams=new Set(['blue','red']);let teamLimit=4;
@@ -334,7 +338,8 @@ function reset(){
  teamMorale=Object.fromEntries(TEAM_IDS.map(t=>[t,65]));moralePopulationBaseline=Object.fromEntries(TEAM_IDS.map(t=>[t,14]));
  for(const team of TEAM_IDS){leaders[team].lastElectionVotes=null;}createdTeams.add('blue');createdTeams.add('red');teamLimit=4;
  for(const team of TEAM_IDS){teamIntel[team]=null;helpRequests[team].clear();const selected=(document.getElementById(team+'Start')?.value||(team==='red'?'defend,recover,protect':'advance,concentrate')).split(',');const state=makeLeaderState(team);Object.assign(state,{strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',strategies:selected,timer:3.5,decision:'Starting orders',reason:'Opening combination selected by player'});leaders[team]=state;}
- for(const team of ['blue','red']){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));moralePopulationBaseline[team]=14;}
+ for(const team of ['blue','red']){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));moralePopulationBaseline[team]=14;const first=soldiers.find(s=>s.team===team);if(first){leaders[team].id=first.id;first.leader=true;}}
+ playerTeam=document.getElementById('playerTeam')?.value||'blue';playerId=leaders[playerTeam]?.id||null;playerKeys.clear();updatePlayerStatus();
  const types=['Aggressive','Defensive','Balanced','Cautious'];for(const team of TEAM_IDS)leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];status.textContent='Two-team battle running';
  logEvent('MATCH','New match started. Initial teams: Blue and Red, 14 soldiers each.');refreshDebugReport();
 }
@@ -1320,6 +1325,10 @@ function update(dt){
    if(d>0&&(a.ashamedLevel||0)>.05&&d<92){const avoid=(a.ashamedLevel||0)*1.15;ax+=dx/d*avoid;ay+=dy/d*avoid;}
   }
   }
+  if(s.id===playerId){
+   ax=(playerKeys.has("d")||playerKeys.has("arrowright")?1:0)-(playerKeys.has("a")||playerKeys.has("arrowleft")?1:0);
+   ay=(playerKeys.has("s")||playerKeys.has("arrowdown")?1:0)-(playerKeys.has("w")||playerKeys.has("arrowup")?1:0);
+  }
   const mag=Math.hypot(ax,ay)||1;ax/=mag;ay/=mag;
   const fatigueSpeed=Math.max(.58,1-(s.fatigue||0)*.0032);
   const traitorSpeed=(s.traitorTimer||0)>0?.88:1;
@@ -1348,6 +1357,7 @@ function draw(){
  for(const s of soldiers){
   if(s.active===false)continue;
   const color=TEAM_DEFS[s.team].color;
+  if(s.id===playerId){ctx.beginPath();ctx.arc(s.x,s.y,17,0,Math.PI*2);ctx.strokeStyle="#55f2e8";ctx.lineWidth=2.5;ctx.stroke();ctx.fillStyle="#55f2e8";ctx.font="bold 10px system-ui";ctx.textAlign="center";ctx.fillText("YOU",s.x,s.y-22);}
   if(s.memoryTime>0&&s.memory){
    ctx.beginPath();ctx.arc(s.memory.x,s.memory.y,8+Math.min(1,s.memoryTime/5)*5,0,Math.PI*2);
    ctx.strokeStyle=TEAM_DEFS[s.team].color+'55';ctx.lineWidth=1.5;ctx.stroke();
@@ -1458,6 +1468,11 @@ function draw(){
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('reset').onclick=reset;
+function updatePlayerStatus(){const label=document.getElementById('playerStatus');if(!label)return;const unit=soldiers.find(s=>s.id===playerId&&s.active!==false);label.textContent=unit?'Controlling '+TEAM_DEFS[playerTeam].name+' leader #'+unit.id:'No active player leader';}
+document.getElementById('playerTeam').addEventListener('change',e=>{playerTeam=e.target.value;playerId=leaders[playerTeam]?.id||null;updatePlayerStatus();});
+window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){playerKeys.add(key);e.preventDefault();}});
+window.addEventListener('keyup',e=>playerKeys.delete(e.key.toLowerCase()));
+window.addEventListener('blur',()=>playerKeys.clear());
 const devPanel=document.getElementById('devPanel'),devTeam=document.getElementById('devTeam'),devStatus=document.getElementById('devStatus');
 const devElectionResults=document.getElementById('devElectionResults');
 const devAddTeam=document.getElementById('devAddTeam');
