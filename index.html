@@ -451,9 +451,9 @@ function setStrategies(state,next,decision,reason){
   state.strategy=cleaned.includes('regroup')?'regroup':cleaned.includes('defend')?'defend':'advance';
   state.decision=decision;
   state.reason=reason;
+  const team=Object.keys(leaders).find(key=>leaders[key]===state)||'unknown';
   applyLeaderRelationshipImpact(team,state);
-  state.lastEvaluation=null;
-  const team=Object.keys(leaders).find(key=>leaders[key]===state)||'unknown';logEvent('LEADERSHIP',(TEAM_DEFS[team]?.name||team)+' leader changed strategies: '+cleaned.join(', ')+'. Decision: '+decision+'. Reason: '+reason);debugDecisionSnapshot(team,state,decision,reason);
+  state.lastEvaluation=null;logEvent('LEADERSHIP',(TEAM_DEFS[team]?.name||team)+' leader changed strategies: '+cleaned.join(', ')+'. Decision: '+decision+'. Reason: '+reason);debugDecisionSnapshot(team,state,decision,reason);
  }
 }
 function learningFeatures(energy,ownCount,enemyCount,threatened,isolated){
