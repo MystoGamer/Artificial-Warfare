@@ -375,6 +375,7 @@ function activeDefectorsFor(team){
  return soldiers.filter(o=>o.active!==false&&o.team!==team&&o.traitorFromTeam===team&&(o.traitorTimer||0)>0);
 }
 function chooseCombatTarget(s){
+ if(s.doubleAgentStatus==='undercover'||s.doubleAgentStatus==='exposed')return nearestEnemy(s);
  const defectors=activeDefectorsFor(s.team);
  if(defectors.length){
   // Spread new assignments across all known defectors instead of sending everyone
