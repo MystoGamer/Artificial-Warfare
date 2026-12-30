@@ -1543,7 +1543,7 @@ function draw(){
  ctx.restore();
 }
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
-document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
+document.getElementById('toggle').onclick=()=>{if(commandMenu?.classList.contains("open")||(!interviewArea?.hidden))return;running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
 document.getElementById('reset').onclick=reset;
 function updatePlayerStatus(){const label=document.getElementById('playerStatus');if(!label)return;const unit=soldiers.find(s=>s.id===playerId&&s.active!==false);label.textContent=unit?'Controlling '+TEAM_DEFS[playerTeam].name+' leader #'+unit.id:'No active player leader';}
 document.getElementById('playerTeam').addEventListener('change',e=>{playerTeam=e.target.value;playerId=leaders[playerTeam]?.id||null;updatePlayerStatus();});
@@ -1555,7 +1555,7 @@ const selectedSoldierIds=new Set();let pendingPlayerCommand=null,commandResumeRu
 const commandMenu=document.getElementById("commandMenu"),commandHint=document.getElementById("commandHint");
 function updateSelectionUI(){document.getElementById("selectionCount").textContent="Selected: "+selectedSoldierIds.size;}
 function hideCommandMenu(){commandMenu.classList.remove("open");pendingPlayerCommand=null;}
-function showCommandMenu(){if(!selectedSoldierIds.size)return;commandResumeRunning=running;running=false;document.getElementById("toggle").textContent="Resume";commandMenu.classList.add("open");commandHint.textContent="Choose an order. The battle is paused.";}
+function showCommandMenu(){commandResumeRunning=running;running=false;playerKeys.clear();document.getElementById("toggle").textContent="Resume";commandMenu.classList.add("open");commandHint.textContent=selectedSoldierIds.size?"Choose an order. The battle is paused.":"Select friendly soldiers first, then choose an order. The battle is paused.";}
 function finishPlayerCommand(){hideCommandMenu();running=commandResumeRunning;document.getElementById("toggle").textContent=running?"Pause":"Resume";}
 document.getElementById("openCommands").onclick=showCommandMenu;
 const speechText=document.getElementById("speechText"),speechResult=document.getElementById("speechResult");
@@ -1642,6 +1642,9 @@ canvas.addEventListener("pointerdown",e=>{const r=canvas.getBoundingClientRect()
 canvas.addEventListener("pointermove",e=>{if(!selectionDrag)return;const r=canvas.getBoundingClientRect();selectionDrag.cx=(e.clientX-r.left)*W/r.width;selectionDrag.cy=(e.clientY-r.top)*H/r.height;});
 canvas.addEventListener("pointerup",e=>{if(!selectionDrag)return;const b=selectionDrag,r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height,drag=Math.hypot(b.cx-b.x,b.cy-b.y)>8;if(drag){const l=Math.min(b.x,b.cx),rt=Math.max(b.x,b.cx),t=Math.min(b.y,b.cy),bt=Math.max(b.y,b.cy);for(const s of soldiers)if(s.active!==false&&s.team===playerTeam&&s.x>=l&&s.x<=rt&&s.y>=t&&s.y<=bt)selectedSoldierIds.add(s.id);}else{const hit=soldiers.filter(s=>s.active!==false&&s.team===playerTeam&&Math.hypot(s.x-x,s.y-y)<16).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];if(hit){if(e.shiftKey){selectedSoldierIds.has(hit.id)?selectedSoldierIds.delete(hit.id):selectedSoldierIds.add(hit.id);}else{selectedSoldierIds.clear();selectedSoldierIds.add(hit.id);}}else if(!e.shiftKey)selectedSoldierIds.clear();}selectionDrag=null;updateSelectionUI();});
 window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();
+ const typing=e.target instanceof Element&&!!e.target.closest('input,textarea,select,[contenteditable="true"]');
+ if(typing){playerKeys.delete(key);return;}
+ if(commandMenu.classList.contains("open")||!interviewArea.hidden){playerKeys.delete(key);return;}
  if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(key)){playerKeys.add(key);e.preventDefault();}
  if(e.repeat)return;
  if(key==='q'){playerSwordAttack();e.preventDefault();}
@@ -1652,6 +1655,7 @@ window.addEventListener('keydown',e=>{const key=e.key.toLowerCase();
  }
 });
 window.addEventListener('keyup',e=>playerKeys.delete(e.key.toLowerCase()));
+document.querySelectorAll('input,textarea,select,[contenteditable="true"]').forEach(el=>{el.addEventListener('focus',()=>playerKeys.clear());});
 window.addEventListener('blur',()=>playerKeys.clear());
 const devPanel=document.getElementById('devPanel'),devTeam=document.getElementById('devTeam'),devStatus=document.getElementById('devStatus');
 const devElectionResults=document.getElementById('devElectionResults');
