@@ -352,16 +352,18 @@ function eliminateSoldier(victim,killer){
  if(victim.prisoner){victim.active=false;logEvent('ELIMINATION','Prisoner #'+victim.id+' was eliminated and did not respawn.');return;}
  victim.active=false;
  logEvent('ELIMINATION',TEAM_DEFS[victim.team].name+' soldier #'+victim.id+' was eliminated'+(killer?' by '+TEAM_DEFS[killer.team].name+' soldier #'+killer.id:'.'));
- if(killer&&killer.team!==victim.team){
-  killer.respectStats=killer.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};killer.respectStats.combat=(killer.respectStats.combat||0)+1;
-  if(killer.doubleAgentStatus==='undercover'&&victim.team===killer.doubleAgentInfiltratedTeam){killer.doubleAgentKills=(killer.doubleAgentKills||0)+1;if(killer.doubleAgentKills>=5){killer.doubleAgentStatus='exposed';killer.doubleAgentKnownToTeam=true;logEvent('DOUBLE AGENT','Double agent #'+killer.id+' reached five personal eliminations; cover blown.');}}
+ if(killer&&killer.doubleAgentStatus==='undercover'&&victim.team===killer.doubleAgentInfiltratedTeam){
+  killer.doubleAgentKills=(killer.doubleAgentKills||0)+1;
+  if(killer.doubleAgentKills>=5){killer.doubleAgentStatus='exposed';killer.doubleAgentKnownToTeam=true;logEvent('DOUBLE AGENT','Double agent #'+killer.id+' reached five personal eliminations; cover blown.');}
  }
+ if(killer&&killer.team!==victim.team){killer.respectStats=killer.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};killer.respectStats.combat=(killer.respectStats.combat||0)+1;}
 }
 function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
 function canTarget(attacker,target){
- if(!attacker||!target||target.active===false||attacker.team===target.team)return false;
+ if(!attacker||!target||target.active===false||attacker===target)return false;
+ if(attacker.doubleAgentStatus==='undercover'||attacker.doubleAgentStatus==='exposed')return target.team===attacker.doubleAgentInfiltratedTeam;
+ if(attacker.team===target.team)return false;
  if(target.doubleAgentStatus==='undercover'&&attacker.team===target.doubleAgentInfiltratedTeam&&!target.doubleAgentKnownToTeam)return false;
- if(attacker.doubleAgentStatus==='undercover')return target.team===attacker.doubleAgentInfiltratedTeam;
  return true;
 }
 function nearestEnemy(s){
