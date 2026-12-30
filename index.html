@@ -237,7 +237,7 @@ const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),yellowCount=document.getElementById('yellowCount'),greenCount=document.getElementById('greenCount'),status=document.getElementById('status');
 let soldiers=[],running=true,last=0,clock=0,nextId=1,electionsEnabled=true,forceNextDoubleAgent=false;
-let playerTeam="blue",playerId=null;const playerKeys=new Set();
+let playerTeam="blue",playerId=null,playerStamina=100;const playerKeys=new Set();
 let debugEvents=[],debugEnabled=true,debugUiTimer=0,debugSequence=0,debugSnapshotTimer=15,debugSnapshots=[],debugLastTargets=new Map(),debugLastTeams=new Map(),debugLastRelationships=new Map();
 const TEAM_DEFS={blue:{name:'Blue',color:'#63a7ff',x:125,y:105,dx:1},red:{name:'Red',color:'#ff7777',x:W-125,y:H-105,dx:-1},yellow:{name:'Yellow',color:'#ffd166',x:W-125,y:105,dx:-1},green:{name:'Green',color:'#70d6a3',x:125,y:H-105,dx:1}};
 const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set(),createdTeams=new Set(['blue','red']);let teamLimit=4;
@@ -339,7 +339,7 @@ function reset(){
  for(const team of TEAM_IDS){leaders[team].lastElectionVotes=null;}createdTeams.add('blue');createdTeams.add('red');teamLimit=4;
  for(const team of TEAM_IDS){teamIntel[team]=null;helpRequests[team].clear();const selected=(document.getElementById(team+'Start')?.value||(team==='red'?'defend,recover,protect':'advance,concentrate')).split(',');const state=makeLeaderState(team);Object.assign(state,{strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',strategies:selected,timer:3.5,decision:'Starting orders',reason:'Opening combination selected by player'});leaders[team]=state;}
  for(const team of ['blue','red']){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));moralePopulationBaseline[team]=14;const first=soldiers.find(s=>s.team===team);if(first){leaders[team].id=first.id;first.leader=true;}}
- playerTeam=document.getElementById('playerTeam')?.value||'blue';playerId=leaders[playerTeam]?.id||null;playerKeys.clear();updatePlayerStatus();
+ playerTeam=document.getElementById('playerTeam')?.value||'blue';playerId=leaders[playerTeam]?.id||null;playerStamina=100;playerKeys.clear();updatePlayerStatus();
  const types=['Aggressive','Defensive','Balanced','Cautious'];for(const team of TEAM_IDS)leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];status.textContent='Two-team battle running';
  logEvent('MATCH','New match started. Initial teams: Blue and Red, 14 soldiers each.');refreshDebugReport();
 }
@@ -1021,7 +1021,7 @@ function updateTeamMorale(dt){
  }
 }
 function update(dt){
- clock+=dt;updateTeamMorale(dt);debugUiTimer-=dt;if(debugUiTimer<=0){debugUiTimer=1;trackDebugStateChanges();debugSnapshotTimer-=1;if(debugSnapshotTimer<=0){recordDebugSnapshot('15-second interval');debugSnapshotTimer=15;}refreshDebugReport();}
+ clock+=dt;playerStamina=Math.min(100,playerStamina+dt*18);updateTeamMorale(dt);debugUiTimer-=dt;if(debugUiTimer<=0){debugUiTimer=1;trackDebugStateChanges();debugSnapshotTimer-=1;if(debugSnapshotTimer<=0){recordDebugSnapshot('15-second interval');debugSnapshotTimer=15;}refreshDebugReport();}
  updateDissatisfactionAndFactions(dt);
  updateDefections(dt);
  sendStatusReports(dt);
@@ -1464,6 +1464,23 @@ function draw(){
  redIntelLabel.textContent=`Red intel: ${ri.count} reports · avg energy ${Math.round(ri.averageEnergy)} · ${ri.threatened} threatened`;
  refreshDevElectionResults();
  const surviving=TEAM_IDS.filter(team=>counts[team]>0&&!retiredTeams.has(team));status.textContent=surviving.length<=1?(surviving.length?TEAM_DEFS[surviving[0]].name+' team wins':'No surviving teams')+' — restart to play again':running?'Battle running':'Paused';
+ const player=soldiers.find(s=>s.id===playerId&&s.active!==false);
+ ctx.save();
+ const px=14,py=14,pw=210,ph=player?58:38;
+ ctx.fillStyle="rgba(8,15,25,.88)";ctx.fillRect(px,py,pw,ph);
+ ctx.strokeStyle="#52647a";ctx.lineWidth=1;ctx.strokeRect(px,py,pw,ph);
+ ctx.textAlign="left";ctx.font="bold 11px system-ui";ctx.fillStyle="#eef3fb";
+ ctx.fillText(player?"PLAYER — "+TEAM_DEFS[playerTeam].name.toUpperCase():"PLAYER ELIMINATED",px+9,py+13);
+ if(player){
+  const bx=px+9,bw=pw-18;
+  ctx.fillStyle="#293747";ctx.fillRect(bx,py+21,bw,10);
+  ctx.fillStyle="#e45d68";ctx.fillRect(bx,py+21,bw*Math.max(0,Math.min(1,player.energy/maxSoldierHealth(player))),10);
+  ctx.font="9px system-ui";ctx.fillStyle="#fff";ctx.fillText("HEALTH "+Math.ceil(player.energy)+"/"+maxSoldierHealth(player),bx+4,py+29);
+  ctx.fillStyle="#293747";ctx.fillRect(bx,py+40,bw,9);
+  ctx.fillStyle="#45c8b5";ctx.fillRect(bx,py+40,bw*(playerStamina/100),9);
+  ctx.fillStyle="#fff";ctx.fillText("STAMINA "+Math.ceil(playerStamina)+"/100",bx+4,py+48);
+ }
+ ctx.restore();
 }
 function loop(t){const dt=Math.min(.04,(t-last)/1000||0);last=t;if(running)update(dt);draw();requestAnimationFrame(loop);}
 document.getElementById('toggle').onclick=()=>{running=!running;document.getElementById('toggle').textContent=running?'Pause':'Resume';};
