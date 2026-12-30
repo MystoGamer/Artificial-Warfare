@@ -205,6 +205,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 <div class="stats">
 <span class="blue" id="blueCount">Blue: 14</span>
 <span class="red" id="redCount">Red: 14</span><span id="yellowCount" style="color:#ffd166">Yellow: 14</span><span id="greenCount" style="color:#70d6a3">Green: 14</span>
+<span class="blue" id="blueMorale">Blue morale: 65</span><span class="red" id="redMorale">Red morale: 65</span><span id="yellowMorale" style="color:#ffd166">Yellow morale: 65</span><span id="greenMorale" style="color:#70d6a3">Green morale: 65</span>
 <span id="status">Battle running</span>
 <span id="bluePlan" class="blue">Blue leader: Advance</span>
 <span id="redPlan" class="red">Red leader: Advance</span>
@@ -238,6 +239,8 @@ const TEAM_DEFS={blue:{name:'Blue',color:'#63a7ff',x:125,y:105,dx:1},red:{name:'
 const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set(),createdTeams=new Set(['blue','red']);let teamLimit=4;
 const rand=(a,b)=>a+Math.random()*(b-a);
 const teamIntel=Object.fromEntries(TEAM_IDS.map(t=>[t,null]));
+let teamMorale=Object.fromEntries(TEAM_IDS.map(t=>[t,65]));
+let moralePopulationBaseline=Object.fromEntries(TEAM_IDS.map(t=>[t,14]));
 const trainingStatus=document.getElementById('trainingStatus');
 const trainingMetrics=document.getElementById('trainingMetrics');
 const freshBrain=()=>({actions:['advance','defend','recover','regroup'],weights:{advance:[0,0,0,0,0],defend:[0,0,0,0,0],recover:[0,0,0,0,0],regroup:[0,0,0,0,0]},rounds:0,liveUpdates:0,totalReward:0});
@@ -315,9 +318,10 @@ function applyLeaderRelationshipImpact(team,state){
  }
 }
 function personalityCohesion(s){
- if(s.personality==='loyal')return 1.35;
- if(s.personality==='independent')return .55;
- return 1;
+ const moraleFactor=.8+(Math.max(0,Math.min(100,teamMorale[s.team]??65))/250);
+ if(s.personality==='loyal')return 1.35*moraleFactor;
+ if(s.personality==='independent')return .55*moraleFactor;
+ return moraleFactor;
 }
 function personalityRetreatThreshold(s){
  if(s.personality==='bold')return 16;
@@ -327,9 +331,10 @@ function personalityRetreatThreshold(s){
 function reset(){
  debugEvents=[];debugSequence=0;debugUiTimer=0;debugSnapshotTimer=15;debugSnapshots=[];debugLastTargets.clear();debugLastTeams.clear();debugLastRelationships.clear();
  soldiers=[];nextId=1;clock=0;retiredTeams.clear();createdTeams.clear();
+ teamMorale=Object.fromEntries(TEAM_IDS.map(t=>[t,65]));moralePopulationBaseline=Object.fromEntries(TEAM_IDS.map(t=>[t,14]));
  for(const team of TEAM_IDS){leaders[team].lastElectionVotes=null;}createdTeams.add('blue');createdTeams.add('red');teamLimit=4;
  for(const team of TEAM_IDS){teamIntel[team]=null;helpRequests[team].clear();const selected=(document.getElementById(team+'Start')?.value||(team==='red'?'defend,recover,protect':'advance,concentrate')).split(',');const state=makeLeaderState(team);Object.assign(state,{strategy:selected.includes('regroup')?'regroup':selected.includes('defend')?'defend':'advance',strategies:selected,timer:3.5,decision:'Starting orders',reason:'Opening combination selected by player'});leaders[team]=state;}
- for(const team of ['blue','red']){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));}
+ for(const team of ['blue','red']){const d=TEAM_DEFS[team];for(let i=0;i<14;i++)soldiers.push(makeSoldier(team,rand(d.x-75,d.x+75),rand(d.y-65,d.y+65)));moralePopulationBaseline[team]=14;}
  const types=['Aggressive','Defensive','Balanced','Cautious'];for(const team of TEAM_IDS)leaders[team].leaderType=types[Math.floor(Math.random()*types.length)];status.textContent='Two-team battle running';
  logEvent('MATCH','New match started. Initial teams: Blue and Red, 14 soldiers each.');refreshDebugReport();
 }
@@ -809,7 +814,7 @@ function createDevTeam(population){
  const available=TEAM_IDS.find(t=>!createdTeams.has(t)&&!retiredTeams.has(t));
  if(!available||createdTeams.size>=teamLimit)return {ok:false,reason:'No team slots or unused team colors remain.'};
  const team=available,d=TEAM_DEFS[team];
- createdTeams.add(team);teamIntel[team]=null;helpRequests[team].clear();
+ createdTeams.add(team);teamIntel[team]=null;helpRequests[team].clear();teamMorale[team]=65;moralePopulationBaseline[team]=population;
  const state=makeLeaderState(team);
  Object.assign(state,{strategy:'advance',strategies:['advance','concentrate'],timer:3.5,decision:'Team created in Dev Hub',reason:'A developer-created faction is beginning with a fresh leader.'});
  leaders[team]=state;
@@ -996,8 +1001,22 @@ function updateElections(dt){
   if(s.voteMark&&s.voteMark.until<=clock)s.voteMark=null;
  }
 }
+function updateTeamMorale(dt){
+ for(const team of TEAM_IDS){
+  if(!createdTeams.has(team))continue;
+  const living=soldiers.filter(s=>s.active!==false&&s.team===team);
+  if(!living.length){teamMorale[team]=0;continue;}
+  const avgEnergy=living.reduce((sum,s)=>sum+(s.energy||0),0)/living.length;
+  const avgDissatisfaction=living.reduce((sum,s)=>sum+(s.dissatisfaction||0),0)/living.length;
+  const avgFatigue=living.reduce((sum,s)=>sum+(s.fatigue||0),0)/living.length;
+  const baseline=Math.max(1,moralePopulationBaseline[team]||living.length);
+  const losses=Math.max(0,baseline-living.length)/baseline*100;
+  const target=Math.max(5,Math.min(100,72+(avgEnergy-75)*.22-avgDissatisfaction*.22-avgFatigue*.10-losses*.42));
+  teamMorale[team]+=(target-teamMorale[team])*Math.min(1,dt*.16);
+ }
+}
 function update(dt){
- clock+=dt;debugUiTimer-=dt;if(debugUiTimer<=0){debugUiTimer=1;trackDebugStateChanges();debugSnapshotTimer-=1;if(debugSnapshotTimer<=0){recordDebugSnapshot('15-second interval');debugSnapshotTimer=15;}refreshDebugReport();}
+ clock+=dt;updateTeamMorale(dt);debugUiTimer-=dt;if(debugUiTimer<=0){debugUiTimer=1;trackDebugStateChanges();debugSnapshotTimer-=1;if(debugSnapshotTimer<=0){recordDebugSnapshot('15-second interval');debugSnapshotTimer=15;}refreshDebugReport();}
  updateDissatisfactionAndFactions(dt);
  updateDefections(dt);
  sendStatusReports(dt);
@@ -1063,7 +1082,9 @@ function update(dt){
    if((s.dissatisfaction||0)>=25&&s.refusalCooldown<=0&&!s.isMedic){
     const fit=personalityDecisionFit(s,teamState);
     const thinker=Math.max(0,Math.min(1,(s.initiative||.5)));
-    const refusalChance=Math.max(.025,Math.min(.62,.04+((s.dissatisfaction||25)-25)*.006+(fit<0?Math.abs(fit)*.18:-fit*.12)+thinker*.055));
+    const moralePressure=Math.max(0,50-(teamMorale[s.team]??65))*.002;
+     const moraleConfidence=Math.max(0,(teamMorale[s.team]??65)-70)*.0007;
+     const refusalChance=Math.max(.025,Math.min(.62,.04+((s.dissatisfaction||25)-25)*.006+(fit<0?Math.abs(fit)*.18:-fit*.12)+thinker*.055+moralePressure-moraleConfidence));
     if(Math.random()<refusalChance){
      s.independentOrder={key:orderKey,targetId:null};
      s.independentOrderTime=rand(3.5,6.5);
@@ -1411,6 +1432,7 @@ function draw(){
  const counts=Object.fromEntries(TEAM_IDS.map(team=>[team,soldiers.filter(s=>s.active!==false&&s.team===team).length]));
  for(const team of TEAM_IDS)if(createdTeams.has(team)&&counts[team]===0&&!retiredTeams.has(team)){retiredTeams.add(team);teamLimit=Math.max(0,teamLimit-1);logEvent('FACTION',TEAM_DEFS[team].name+' team was eliminated and permanently retired. Remaining team limit: '+teamLimit+'.');}
  const b=counts.blue,r=counts.red;blueCount.textContent='Blue: '+b;redCount.textContent='Red: '+r;yellowCount.textContent=createdTeams.has('yellow')?'Yellow: '+counts.yellow:'Yellow: not formed';greenCount.textContent=createdTeams.has('green')?'Green: '+counts.green:'Green: not formed';
+ for(const team of TEAM_IDS){const moraleLabel=document.getElementById(team+'Morale');if(moraleLabel){moraleLabel.textContent=TEAM_DEFS[team].name+' morale: '+Math.round(teamMorale[team]??65);moraleLabel.style.opacity=createdTeams.has(team)?'1':'.45';}}
  bluePlan.textContent='Blue leader: '+leaders.blue.strategy[0].toUpperCase()+leaders.blue.strategy.slice(1);
  redPlan.textContent='Red leader: '+leaders.red.strategy[0].toUpperCase()+leaders.red.strategy.slice(1);
  for(const team of TEAM_IDS){
