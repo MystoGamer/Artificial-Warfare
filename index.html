@@ -99,6 +99,10 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
     <button id="devElectionToggle" aria-pressed="true">Disable elections</button>
     <span id="devElectionState" class="dev-status">Elections: ENABLED</span>
   </div>
+  <div class="dev-row">
+    <button id="devForceDoubleAgent" aria-pressed="false">Force next defector: OFF</button>
+    <span id="devDoubleAgentState" class="dev-status">Normal 10% chance</span>
+  </div>
   <div class="dev-election-results">
     <strong>Create new team</strong>
     <div class="dev-row">
@@ -228,7 +232,7 @@ select{background:#1d2a3a;color:#eef3fb;border:1px solid #43536a;border-radius:7
 const canvas=document.getElementById('field'),ctx=canvas.getContext('2d');
 const W=canvas.width,H=canvas.height;
 const blueCount=document.getElementById('blueCount'),redCount=document.getElementById('redCount'),yellowCount=document.getElementById('yellowCount'),greenCount=document.getElementById('greenCount'),status=document.getElementById('status');
-let soldiers=[],running=true,last=0,clock=0,nextId=1,electionsEnabled=true;
+let soldiers=[],running=true,last=0,clock=0,nextId=1,electionsEnabled=true,forceNextDoubleAgent=false;
 let debugEvents=[],debugEnabled=true,debugUiTimer=0,debugSequence=0,debugSnapshotTimer=15,debugSnapshots=[],debugLastTargets=new Map(),debugLastTeams=new Map(),debugLastRelationships=new Map();
 const TEAM_DEFS={blue:{name:'Blue',color:'#63a7ff',x:125,y:105,dx:1},red:{name:'Red',color:'#ff7777',x:W-125,y:H-105,dx:-1},yellow:{name:'Yellow',color:'#ffd166',x:W-125,y:105,dx:-1},green:{name:'Green',color:'#70d6a3',x:125,y:H-105,dx:1}};
 const TEAM_IDS=Object.keys(TEAM_DEFS),retiredTeams=new Set(),createdTeams=new Set(['blue','red']);let teamLimit=4;
@@ -689,7 +693,12 @@ function moveSoldierToTeam(s,newTeam,returning=false){
  s.teamJoinTime=clock;s.disloyaltyTime=0;s.dissatisfaction=returning?22:35;
  if(returning){
   s.ashamedLevel=1;s.traitorTimer=0;s.traitorFromTeam=null;s.doubleAgentStatus=null;s.doubleAgentInfiltratedTeam=null;s.doubleAgentOriginTeam=null;s.doubleAgentKills=0;s.doubleAgentKnownToTeam=false;s.prisoner=false;s.prisonerOriginalTeam=null;s.teamJoinReason='Returned to original team';
- }else if(Math.random()<.10){
+ }else if(forceNextDoubleAgent||Math.random()<.10){
+  forceNextDoubleAgent=false;
+  const forceButton=document.getElementById('devForceDoubleAgent');
+  const forceState=document.getElementById('devDoubleAgentState');
+  if(forceButton){forceButton.textContent='Force next defector: OFF';forceButton.setAttribute('aria-pressed','false');}
+  if(forceState)forceState.textContent='Normal 10% chance';
   s.traitorTimer=0;s.traitorFromTeam=null;s.doubleAgentStatus='undercover';s.doubleAgentInfiltratedTeam=newTeam;s.doubleAgentOriginTeam=oldTeam;s.doubleAgentKills=0;s.doubleAgentKnownToTeam=false;s.teamJoinReason='Secret double agent';
   logEvent('DOUBLE AGENT','Soldier #'+s.id+' defected from '+TEAM_DEFS[oldTeam].name+' to '+TEAM_DEFS[newTeam].name+' as an undercover double agent.');
  }else{
@@ -1481,6 +1490,15 @@ document.getElementById('devElectionToggle').onclick=()=>{
   devStatus.textContent='Elections enabled. Normal election behavior has resumed.';
  }
  refreshDevElectionResults();
+};
+document.getElementById('devForceDoubleAgent').onclick=()=>{
+ forceNextDoubleAgent=!forceNextDoubleAgent;
+ const button=document.getElementById('devForceDoubleAgent');
+ const state=document.getElementById('devDoubleAgentState');
+ button.textContent='Force next defector: '+(forceNextDoubleAgent?'ON':'OFF');
+ button.setAttribute('aria-pressed',String(forceNextDoubleAgent));
+ state.textContent=forceNextDoubleAgent?'Next defector is guaranteed to be undercover':'Normal 10% chance';
+ devStatus.textContent=forceNextDoubleAgent?'The next soldier to defect (not return) will become a double agent.':'Guaranteed double-agent override cancelled.';
 };
 document.getElementById('devElection').onclick=()=>{
  if(!electionsEnabled){devStatus.textContent='Enable elections before triggering a manual election.';return;}
