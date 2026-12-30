@@ -1617,31 +1617,46 @@ document.getElementById("deliverSpeech").onclick=()=>{
 function pauseForInterview(){interviewResumeRunning=running;running=false;document.getElementById("toggle").textContent="Resume";}
 function askInterviewQuestion(s){
  const options={
- loyal:["How do you think our team is doing?","Do you trust the decisions I'm making?","Is there anyone on the team who needs more support?"],
- independent:["What makes you think your plan is better than mine?","Are you willing to hear my side before deciding?","What should change around here?"],
- cautious:["What happens if our next decision goes wrong?","Do you think the team is prepared?","What are you most concerned about?"],
- bold:["When are we going to make our next move?","Do you think we're being decisive enough?","What would make you more confident in our leadership?"],
- steady:["What do you think is working well?","Is there anything I should handle differently?","How is morale among the others?"]
+  loyal:["How do you think our team is doing?","Do you trust the decisions I'm making?","Is there anyone who needs more support?","What do you think we should focus on next?"],
+  independent:["What makes you think your plan is better than mine?","Are you willing to hear my side before deciding?","What should change around here?","Do you think soldiers get enough say?"],
+  cautious:["What happens if our next decision goes wrong?","Do you think the team is prepared?","What are you most concerned about?","What information are we missing?"],
+  bold:["When are we going to make our next move?","Do you think we're being decisive enough?","What would make you more confident?","What do you want to achieve next?"],
+  steady:["What do you think is working well?","Is there anything I should handle differently?","How is morale among the others?","Is there anything we should settle as a team?"]
  };
  const list=options[s.personality]||options.steady;
- return list[(Math.floor(clock*3)+interviewTurns)%list.length];
+ const recent=(s.playerSpeechMemory||[]).slice(-3).map(m=>(m.text||"").toLowerCase()).join(" ");
+ const candidates=list.filter(q=>!recent.includes(q.toLowerCase()));
+ return (candidates.length?candidates:list)[(s.id+interviewTurns)% (candidates.length||list.length)];
+}
+function createInterviewResponse(s,reply){
+ const text=reply.toLowerCase(),p=playerOpinion(s);
+ const supportive=/agree|you're right|you are right|understand|listen|fair|thank|help|together|sorry|good idea|i will|we can/.test(text);
+ const hostile=/shut up|don't care|do not care|obey|because i said|your job|not interested|stop complaining/.test(text);
+ const uncertain=/maybe|perhaps|not sure|don't know|do not know|i think|might|could/.test(text);
+ const asks=/\?/.test(reply);
+ const memory=(s.playerSpeechMemory||[]).slice(-2).map(m=>m.text).filter(Boolean);
+ let response;
+ if(hostile){p.trust=Math.max(-100,p.trust-2.5);p.respect=Math.max(-100,p.respect-1.5);response=s.personality==="loyal"?"I will follow for now, but that was difficult to hear.":s.personality==="independent"?"That is exactly why I worry about being heard.":s.personality==="cautious"?"That doesn't reassure me. I still have concerns.":"I disagree with how you handled that."}
+ else if(supportive){p.trust=Math.min(100,p.trust+1.8);p.respect=Math.min(100,p.respect+1.1);response=s.personality==="independent"?"I appreciate you actually considering my point.":s.personality==="cautious"?"That helps. I feel a little clearer about where we stand.":s.personality==="bold"?"Good. Then let's turn that into action.":"Thanks for hearing me out. That means something."}
+ else if(uncertain){response=s.personality==="cautious"?"I understand. I would rather we think it through than rush.":"That's fair. What part are you unsure about?";}
+ else {response=s.personality==="independent"?"I see your point, though I may not agree with all of it.":s.personality==="bold"?"I hear you. What matters now is what we do next.":s.personality==="cautious"?"I'll consider that, but I still want to be careful.":"I understand what you're saying. I'll think about it.";}
+ if(asks){response+=" "+(s.personality==="independent"?"What made you ask?":s.personality==="cautious"?"Is there something specific you're worried about?":"What would you like to know?");}
+ if(memory.length&&interviewTurns>1&&Math.random()<.35)response+=" I also remember you saying, \""+memory[memory.length-1].slice(0,70)+"\".";
+ return response;
 }
 document.getElementById("startInterview").onclick=()=>{
  const s=soldiers.find(u=>u.active!==false&&u.team===playerTeam&&u.id===Number(interviewSelect.value));
  if(!s){speechResult.textContent="Choose an available friendly soldier.";return;}
  interviewSoldierId=s.id;interviewTurns=0;pauseForInterview();interviewArea.hidden=false;
- interviewTranscript.textContent="You are speaking privately with Soldier #"+s.id+".\nSoldier #"+s.id+": "+askInterviewQuestion(s);
+ interviewTranscript.textContent="You are speaking privately with Soldier #"+s.id+" ("+s.personality+").\nSoldier #"+s.id+": "+askInterviewQuestion(s);
  interviewReply.value="";logEvent("INTERVIEW","Player began an interview with friendly Soldier #"+s.id+".");
 };
 document.getElementById("sendInterviewReply").onclick=()=>{
  const s=soldiers.find(u=>u.id===interviewSoldierId&&u.active!==false);
  const reply=interviewReply.value.trim();if(!s||!reply)return;
- const p=playerOpinion(s),tone=/sorry|understand|listen|thank|fair|help|together/i.test(reply)?1:/because|need|expect|must|order/i.test(reply)?.25:-.25;
- p.trust=Math.max(-100,Math.min(100,p.trust+tone*2));
- p.respect=Math.max(-100,Math.min(100,p.respect+(tone>0?.8:.2)));
- s.playerSpeechMemory=s.playerSpeechMemory||[];s.playerSpeechMemory.push({time:clock,text:reply.slice(0,220),reaction:"interview reply"});
+ const response=createInterviewResponse(s,reply);
+ s.playerSpeechMemory=s.playerSpeechMemory||[];s.playerSpeechMemory.push({time:clock,text:reply.slice(0,220),reaction:"interview reply",answer:response});if(s.playerSpeechMemory.length>20)s.playerSpeechMemory.shift();
  interviewTurns++;
- const response=tone>0?"I appreciate you taking the time to hear me out.":tone<0?"I'm not sure that answers my concern.":"I'll think about what you've said.";
  const next=askInterviewQuestion(s);
  interviewTranscript.textContent+="\nYou: "+reply+"\nSoldier #"+s.id+": "+response+"\nSoldier #"+s.id+": "+next;
  interviewReply.value="";interviewTranscript.scrollTop=interviewTranscript.scrollHeight;
