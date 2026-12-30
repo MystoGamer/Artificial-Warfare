@@ -1559,6 +1559,9 @@ function showCommandMenu(){commandResumeRunning=running;running=false;playerKeys
 function finishPlayerCommand(){hideCommandMenu();running=commandResumeRunning;document.getElementById("toggle").textContent=running?"Pause":"Resume";}
 document.getElementById("openCommands").onclick=showCommandMenu;
 const speechText=document.getElementById("speechText"),speechResult=document.getElementById("speechResult");
+let speechResumeRunning=true,speechInputActive=false;
+speechText.addEventListener("focus",()=>{if(speechInputActive)return;speechInputActive=true;speechResumeRunning=running;running=false;playerKeys.clear();document.getElementById("toggle").textContent="Resume";speechResult.textContent="Battle paused while you write your speech.";});
+speechText.addEventListener("blur",()=>{if(!speechInputActive)return;speechInputActive=false;running=speechResumeRunning;document.getElementById("toggle").textContent=running?"Pause":"Resume";});
 const interviewSelect=document.getElementById("interviewSoldier"),interviewArea=document.getElementById("interviewArea"),interviewTranscript=document.getElementById("interviewTranscript"),interviewReply=document.getElementById("interviewReply");
 let interviewSoldierId=null,interviewResumeRunning=true,interviewTurns=0;
 function refreshInterviewSoldiers(){
