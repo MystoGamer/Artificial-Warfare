@@ -361,7 +361,22 @@ function eliminateSoldier(victim,killer){
  logEvent('ELIMINATION',TEAM_DEFS[victim.team].name+' soldier #'+victim.id+' was eliminated'+(killer?' by '+TEAM_DEFS[killer.team].name+' soldier #'+killer.id:'.'));
  if(killer&&killer.doubleAgentStatus==='undercover'&&victim.team===killer.doubleAgentInfiltratedTeam){
   killer.doubleAgentKills=(killer.doubleAgentKills||0)+1;
-  if(killer.doubleAgentKills>=3){killer.doubleAgentStatus='exposed';killer.doubleAgentKnownToTeam=true;logEvent('DOUBLE AGENT','Double agent #'+killer.id+' reached three personal eliminations; cover blown.');}
+  if(killer.doubleAgentKills>=3){
+   killer.doubleAgentStatus='exposed';killer.doubleAgentKnownToTeam=true;
+   // Immediately cancel friendly follow/help assignments and make the infiltrated team reconsider its targets.
+   for(const ally of soldiers){
+    if(ally.active===false||ally.team!==killer.doubleAgentInfiltratedTeam)continue;
+    if(ally.target===killer)ally.target=null;
+    if(ally.helpingAllyId===killer.id){
+     const request=helpRequests[ally.team]?.get(killer.id);
+     if(request)request.helpers=request.helpers.filter(id=>id!==ally.id);
+     ally.helpingAllyId=null;ally.helpTime=0;ally.rescuing=false;ally.helpX=null;ally.helpY=null;
+    }
+    if(ally.independentOrder?.targetId===killer.id){ally.independentOrder=null;ally.independentOrderTime=0;}
+    ally.think=0;
+   }
+   logEvent('DOUBLE AGENT','Double agent #'+killer.id+' reached three personal eliminations; cover blown. '+TEAM_DEFS[killer.doubleAgentInfiltratedTeam].name+' soldiers now recognize the agent as an enemy.');
+  }
  }
  if(killer&&killer.team!==victim.team){killer.respectStats=killer.respectStats||{teamwork:0,combat:0,decisions:0,thinking:0};killer.respectStats.combat=(killer.respectStats.combat||0)+1;}
 }
@@ -381,8 +396,18 @@ function nearestEnemy(s){
 function activeDefectorsFor(team){
  return soldiers.filter(o=>o.active!==false&&o.team!==team&&o.traitorFromTeam===team&&(o.traitorTimer||0)>0);
 }
+function exposedAgentsFor(team){
+ return soldiers.filter(o=>o.active!==false&&o.doubleAgentStatus==='exposed'&&o.doubleAgentInfiltratedTeam===team);
+}
 function chooseCombatTarget(s){
  if(s.doubleAgentStatus==='undercover'||s.doubleAgentStatus==='exposed')return nearestEnemy(s);
+ const exposed=exposedAgentsFor(s.team);
+ if(exposed.length){
+  return exposed.map(target=>{
+   const assigned=soldiers.reduce((count,ally)=>count+(ally!==s&&ally.active!==false&&ally.team===s.team&&ally.target&&ally.target.id===target.id?1:0),0);
+   return {target,score:assigned*1000+dist(s,target)};
+  }).filter(item=>dist(s,item.target)<=s.awareness).sort((a,b)=>a.score-b.score||a.target.id-b.target.id)[0]?.target||nearestEnemy(s);
+ }
  const defectors=activeDefectorsFor(s.team);
  if(defectors.length){
   // Spread new assignments across all known defectors instead of sending everyone
