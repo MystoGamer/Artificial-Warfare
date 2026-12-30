@@ -267,7 +267,11 @@ const leaderProfiles={
  Cautious:{bias:'cautious',description:'Avoids unnecessary risk and values team readiness.'}
 };
 const strategyNames={advance:'Advance',defend:'Defend',regroup:'Regroup',recover:'Recover',protect:'Protect Leader',concentrate:'Concentrate',spread:'Spread Out',aggressive:'Aggressive',cautious:'Cautious',medics:'Medics'};
-function maxSoldierHealth(s){return s&&s.heroStatus==='active'?150:100;}
+function isFearedByHero(s){
+ if(!s||s.heroStatus==='active')return false;
+ return soldiers.some(hero=>hero!==s&&hero.active!==false&&hero.heroStatus==='active'&&hero.team!==s.team&&dist(s,hero)<=100);
+}
+function maxSoldierHealth(s){return s&&s.heroStatus==='active'?150:isFearedByHero(s)?75:100;}
  function makeSoldier(team,x,y){
  const traits=['bold','steady','cautious','loyal','independent'];
  const personality=traits[Math.floor(Math.random()*traits.length)];
@@ -1133,7 +1137,7 @@ function update(dt){
      break;
     }
    }
-   s.think=rand(.16,.28);
+   s.think=isFearedByHero(s)?rand(.32,.56):rand(.16,.28);
   }
   let ax=0,ay=0;
   if(refusing){
