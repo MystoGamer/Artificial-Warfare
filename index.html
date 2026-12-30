@@ -1592,9 +1592,21 @@ document.getElementById("deliverSpeech").onclick=()=>{
  const members=soldiers.filter(s=>s.active!==false&&s.team===playerTeam);
  if(!members.length){speechResult.textContent="Your team has no available listeners.";return;}
  const counts={"strongly supports":0,supports:0,"is unsure":0,disagrees:0,"strongly disagrees":0};
- for(const s of members)counts[speechReaction(s,message)]++;
+ const responseLines={
+  "strongly supports":["I completely agree with that.","You have my full support.","That's exactly what I wanted to hear."],
+  supports:["I agree with you.","That sounds reasonable.","I'm willing to support that."],
+  "is unsure":["I'm still thinking about it.","I need to see how this turns out.","I'm not completely convinced yet."],
+  disagrees:["I don't think that's the right approach.","I see things differently.","I'm not sure I can support that."],
+  "strongly disagrees":["I strongly disagree with that.","That doesn't sit right with me.","I can't support that decision."]
+ };
+ const replies=[];
+ for(const s of members){
+  const reaction=speechReaction(s,message);counts[reaction]++;
+  const choices=responseLines[reaction],reply=choices[(s.id+Math.floor(clock*10))%choices.length];
+  replies.push("Soldier #"+s.id+" ("+s.personality+"): "+reply);
+ }
  const summary=Object.entries(counts).filter(([,n])=>n).map(([label,n])=>n+" "+label).join(" · ");
- speechResult.textContent="Speech delivered to "+members.length+" soldiers. "+summary+". Their reactions and the speech were remembered individually.";
+ speechResult.textContent="Speech delivered to "+members.length+" soldiers. "+summary+".\n\nSOLDIER RESPONSES\n"+replies.join("\n");
  logEvent("PLAYER SPEECH","Player addressed "+TEAM_DEFS[playerTeam].name+": "+message.slice(0,180)+" | "+summary);
  speechText.value="";
 };
